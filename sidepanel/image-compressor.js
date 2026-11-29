@@ -1,17 +1,17 @@
 /**
  * BDRIS AI Co-Pilot - Client-side Image Compressor
- * Resizes and compresses document photos to <100KB JPEG
- * adhering strictly to BDRIS file upload constraints.
+ * Resizes and compresses document photos to <1.8MB JPEG
+ * adhering safely to BDRIS 2MB file upload constraints while keeping text sharp.
  */
 
 class ImageCompressor {
   /**
-   * Compress an image file to under maxSizeBytes (default 100KB = 102400 bytes)
+   * Compress an image file to under maxSizeBytes (default 1.8MB, safely under BDRIS 2MB limit)
    * @param {File|Blob} file 
    * @param {number} maxSizeBytes 
    * @returns {Promise<{blob: Blob, dataUrl: string, sizeBytes: number, originalSizeBytes: number, width: number, height: number}>}
    */
-  static async compress(file, maxSizeBytes = 98 * 1024) {
+  static async compress(file, maxSizeBytes = Math.round(1.8 * 1024 * 1024)) {
     return new Promise((resolve, reject) => {
       const originalSize = file.size;
       const reader = new FileReader();
@@ -25,8 +25,27 @@ class ImageCompressor {
             let width = img.width;
             let height = img.height;
 
-            // Maximum dimensions for high-readability documents (e.g. NID, EPI card)
-            const MAX_DIMENSION = 1400;
+            // Maximum dimensions for high-readability documents (e.g. WhatsApp NID, EPI card)
+            const MAX_DIMENSION = 2000;
+
+            // Skip re-encoding if already under size & dimension limits (prevents double-loss on WhatsApp JPEGs)
+            if (
+              originalSize <= maxSizeBytes &&
+              width <= MAX_DIMENSION &&
+              height <= MAX_DIMENSION &&
+              (file.type === 'image/jpeg' || file.type === 'image/png')
+            ) {
+              resolve({
+                blob: file,
+                dataUrl: e.target.result,
+                sizeBytes: originalSize,
+                originalSizeBytes: originalSize,
+                width,
+                height
+              });
+              return;
+            }
+
             if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
               if (width > height) {
                 height = Math.round((height * MAX_DIMENSION) / width);
@@ -48,8 +67,8 @@ class ImageCompressor {
             ctx.drawImage(img, 0, 0, width, height);
 
             // Binary search / iterative quality adjustment to hit < maxSizeBytes
-            let quality = 0.85;
-            let minQuality = 0.15;
+            let quality = 0.90;
+            let minQuality = 0.25;
             let bestBlob = null;
             let bestDataUrl = '';
 

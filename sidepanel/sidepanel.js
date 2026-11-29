@@ -372,7 +372,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </span>
         </div>
         <div class="file-actions">
-          <button class="btn-file-download" title="কম্প্রেসড ফাইল ডাউনলোড করুন (<100KB)" data-idx="${idx}">⬇️</button>
+          <button class="btn-file-download" title="কম্প্রেসড ফাইল ডাউনলোড করুন (<2MB)" data-idx="${idx}">⬇️</button>
           <button class="btn-file-remove" title="মুছে ফেলুন" data-idx="${idx}">✖</button>
         </div>
       `;
@@ -779,7 +779,51 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    const payload = collectCurrentFormData();
+  function getValidationWarnings(payload) {
+    const warnings = [];
+    const hasBengali = (s) => /[\u0980-\u09FF]/.test(String(s || ''));
+    const digitsOnly = (s) => String(s || '').replace(/\D/g, '');
+
+    if (payload.mode === 'correction' && payload.search?.brn17) {
+      const brn = digitsOnly(payload.search.brn17);
+      if (brn && brn.length !== 17) warnings.push(`সংশোধনের BRN ১৭ ডিজিটের নয় (${brn.length} ডিজিট)`);
+    }
+
+    const checkNid = (val, label) => {
+      const d = digitsOnly(val);
+      if (d && ![10, 13, 17].includes(d.length)) warnings.push(`${label} NID (${d.length} ডিজিট) — ১০/১৩/১৭ ডিজিট হওয়া উচিত`);
+    };
+    const checkBrn = (val, label) => {
+      const d = digitsOnly(val);
+      if (d && d.length !== 17) warnings.push(`${label} BRN (${d.length} ডিজিট) — ১৭ ডিজিট হওয়া উচিত`);
+    };
+
+    if (payload.father) {
+      checkNid(payload.father.nid, 'পিতার');
+      checkBrn(payload.father.brn, 'পিতার');
+    }
+    if (payload.mother) {
+      checkNid(payload.mother.nid, 'মাতার');
+      checkBrn(payload.mother.brn, 'মাতার');
+    }
+    if (payload.applicant?.mobile) {
+      const mob = digitsOnly(payload.applicant.mobile);
+      if (mob && !/^01\d{9}$/.test(mob)) warnings.push(`মোবাইল নম্বর (${mob}) ১১ ডিজিটের 01... ফরম্যাটে নয়`);
+    }
+    if (hasBengali(payload.person?.firstNameEn) || hasBengali(payload.person?.lastNameEn)) {
+      warnings.push('ব্যক্তির ইংরেজি নামে বাংলা অক্ষর রয়েছে');
+    }
+    if (hasBengali(payload.address?.postOfficeEn) || hasBengali(payload.address?.villageEn)) {
+      warnings.push('ঠিকানার ইংরেজি ঘরে বাংলা অক্ষর রয়েছে');
+    }
+    return warnings;
+  }
+
+  const payload = collectCurrentFormData();
+  const warnings = getValidationWarnings(payload);
+  if (warnings.length > 0) {
+    showToast(`⚠️ ${warnings[0]}`, '#b45309', 4200);
+  }
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (!tabs || tabs.length === 0) {
         alert('কোনো সক্রিয় ট্যাব পাওয়া যায়নি!');
@@ -811,13 +855,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     autofillSearchBtn.addEventListener('click', () => sendAutofillCommand('search'));
   }
 
-  function showToast(msg) {
+  function showToast(msg, bgColor = '#006A4E', durationMs = 2800) {
     const toast = document.createElement('div');
     toast.style.position = 'fixed';
     toast.style.bottom = '20px';
     toast.style.left = '50%';
     toast.style.transform = 'translateX(-50%)';
-    toast.style.backgroundColor = '#006A4E';
+    toast.style.backgroundColor = bgColor;
     toast.style.color = 'white';
     toast.style.padding = '8px 16px';
     toast.style.borderRadius = '6px';
@@ -829,6 +873,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.appendChild(toast);
     setTimeout(() => {
       toast.remove();
-    }, 2800);
+    }, durationMs);
   }
 });

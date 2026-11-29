@@ -197,7 +197,11 @@ CRITICAL BANGLADESH CORRECTION EXTRACTION RULES:
      { "fieldKey": "motherFirstNameEn", "fieldLabel": "Mother First Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
      { "fieldKey": "motherLastNameEn", "fieldLabel": "Mother Last Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" }
    ]
-6. Applicant:
+6. WhatsApp / Low-Quality Photo Rules:
+   - Photos may be rotated, skewed, dimly lit, or WhatsApp-compressed. Read carefully regardless of orientation.
+   - NEVER guess or fabricate illegible NID/BRN digits — return "" if a digit is unreadable.
+   - Cross-check Bengali & English spellings (e.g. if one is slightly blurry) and keep English names ALL-CAPS without dots.
+7. Applicant:
    - "applicant.relation": "নিজ", "পিতা", "মাতা", or "ওয়ারিশ/উত্তরাধিকারী".
 
 Return strictly valid JSON:
@@ -274,6 +278,11 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
      * birthPlaceAddress.union = "[District] সিটি কর্পোরেশন".
      * If Neelkantha (নীলকণ্ঠ) in Rangpur, ward = "19", postOffice = "রংপুর - ৫৪০০", villageEn = "Nilkontho".
      * If Dhap (ধাপ) in Rangpur, ward = "16", postOffice = "রংপুর - ৫৪০০", villageEn = "Dhap Bhotti" (or the sub-area name in English without Bengali digits).
+
+5. WHATSAPP / LOW-QUALITY PHOTO RULES:
+   - Photos may be rotated, skewed, cropped, or WhatsApp-compressed. Read carefully regardless of orientation.
+   - NEVER guess or fabricate illegible NID/BRN digits — return "" if any digit cannot be read clearly.
+   - If the Bengali address or village name contains Bengali digits (e.g. ৫/১), omit Bengali digits or convert to English digits in English fields (never leave Bengali characters/digits in English fields).
 
 Return strictly valid JSON matching this schema:
 {
