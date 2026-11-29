@@ -569,31 +569,48 @@
       const divSel = document.querySelector(`#${prefix}Div, [name="${prefix}Div"]`);
       if (divSel) {
         if (divSel.options.length <= 1) {
-          await waitForOptionsPopulated(`#${prefix}Div, [name="${prefix}Div"]`, 3500);
+          await waitForOptionsPopulated(`#${prefix}Div, [name="${prefix}Div"]`, 5000);
         }
         selectOptionByPartialText(divSel, divName);
         triggerPageChange(divSel.id || `${prefix}Div`, divSel.value);
-        await waitForOptionsPopulated(`#${prefix}Dist, [name="${prefix}Dist"]`, 3500);
+        await waitForOptionsPopulated(`#${prefix}Dist, [name="${prefix}Dist"]`, 5000);
         await sleep(500);
       }
     }
 
     // 3. District (e.g. রংপুর)
     if (distName) {
+      const cleanDistName = distName.replace(/জেলা|district/gi, '').trim();
       const distSel = document.querySelector(`#${prefix}Dist, [name="${prefix}Dist"]`);
       if (distSel) {
-        selectOptionByPartialText(distSel, distName);
-        triggerPageChange(distSel.id || `${prefix}Dist`, distSel.value);
-        await waitForOptionsPopulated(`#${prefix}CityCorpCantOrUpazila, [name="${prefix}CityCorpCantOrUpazila"]`, 3500);
-        await sleep(500);
+        if (distSel.options.length <= 1) {
+          await waitForOptionsPopulated(`#${prefix}Dist, [name="${prefix}Dist"]`, 5000);
+        }
+        let distOk = selectOptionByPartialText(distSel, distName) || (cleanDistName && selectOptionByPartialText(distSel, cleanDistName));
+        if (!distOk) {
+          await sleep(1000);
+          distOk = selectOptionByPartialText(distSel, distName) || (cleanDistName && selectOptionByPartialText(distSel, cleanDistName));
+        }
+        if (distOk) {
+          triggerPageChange(distSel.id || `${prefix}Dist`, distSel.value);
+          await waitForOptionsPopulated(`#${prefix}CityCorpCantOrUpazila, [name="${prefix}CityCorpCantOrUpazila"]`, 5000);
+          await sleep(500);
+        }
       }
     }
 
     // 4. Upazila / City Corp / Cantonment
-    // If address mentions "সিটি কর্পোরেশন" or "নীলকণ্ঠ", prioritize City Corporation over rural Upazila!
+    // If address mentions "সিটি কর্পোরেশন", "নীলকণ্ঠ", or "ধাপ", prioritize City Corporation over rural Upazila!
     let upazilaQuery = addr.upazila || '';
-    if (fullAddrContext.includes('সিটি কর্পোরেশন') || fullAddrContext.includes('city corp') || fullAddrContext.includes('নীলকণ্ঠ')) {
-      upazilaQuery = `${distName} সিটি কর্পোরেশন`.trim();
+    if (
+      fullAddrContext.includes('সিটি কর্পোরেশন') ||
+      fullAddrContext.includes('city corp') ||
+      fullAddrContext.includes('নীলকণ্ঠ') ||
+      fullAddrContext.includes('ধাপ') ||
+      fullAddrContext.includes('dhap')
+    ) {
+      const baseDist = distName.replace(/জেলা|district/gi, '').trim();
+      upazilaQuery = `${baseDist} সিটি কর্পোরেশন`.trim();
     }
 
     const upazilaSel = document.querySelector(`#${prefix}CityCorpCantOrUpazila, [name="${prefix}CityCorpCantOrUpazila"]`);
@@ -650,13 +667,18 @@
       console.log('[BDRIS AI Co-Pilot] Division was reset by BDRIS AJAX, restoring:', divName);
       selectOptionByPartialText(divCheck, divName);
       triggerPageChange(divCheck.id || `${prefix}Div`, divCheck.value);
+      await waitForOptionsPopulated(`#${prefix}Dist, [name="${prefix}Dist"]`, 5000);
+      await sleep(400);
     }
 
     const distCheck = document.querySelector(`#${prefix}Dist, [name="${prefix}Dist"]`);
     if (distCheck && (distCheck.value === '-1' || distCheck.value === '' || distCheck.selectedIndex <= 0) && distName) {
       console.log('[BDRIS AI Co-Pilot] District was reset by BDRIS AJAX, restoring:', distName);
-      selectOptionByPartialText(distCheck, distName);
-      triggerPageChange(distCheck.id || `${prefix}Dist`, distCheck.value);
+      const cleanDistName = distName.replace(/জেলা|district/gi, '').trim();
+      const restored = selectOptionByPartialText(distCheck, distName) || (cleanDistName && selectOptionByPartialText(distCheck, cleanDistName));
+      if (restored) {
+        triggerPageChange(distCheck.id || `${prefix}Dist`, distCheck.value);
+      }
     }
   }
 
