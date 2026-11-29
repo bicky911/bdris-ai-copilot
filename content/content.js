@@ -61,6 +61,18 @@
       .trim();
   }
 
+  function toCleanBanglaName(str) {
+    if (!str) return '';
+    return String(str)
+      // Convert ASCII colon ':' or dot '.' after common Bengali prefixes (মো:, মো., মোছা:, ডা:) to Bengali visarga 'ঃ' (\u0983)
+      .replace(/:/g, 'ঃ')
+      .replace(/(^|\s)(মো|মোছা|ডা|মিঃ|মিসেস)\./g, '$1$2ঃ')
+      // Strip any remaining non-Bengali characters (ASCII letters, digits, punctuation)
+      .replace(/[^\u0980-\u09FF\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   // Message listener for Side Panel commands
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'PING') {
@@ -224,8 +236,8 @@
     }
 
     // Set Person Names
-    setInputValue('#personFirstNameBn', fnBn);
-    setInputValue('#personLastNameBn', lnBn);
+    setInputValue('#personFirstNameBn', toCleanBanglaName(fnBn));
+    setInputValue('#personLastNameBn', toCleanBanglaName(lnBn));
     setInputValue('#personFirstNameEn', fnEn);
     setInputValue('#personLastNameEn', lnEn);
 
@@ -297,14 +309,14 @@
     const m = data.mother || {};
 
     // Father
-    if (f.nameBn) setInputValue('#fatherNameBn, [name*="father.personNameBn"], #fatherFirstNameBn', f.nameBn);
+    if (f.nameBn) setInputValue('#fatherNameBn, [name*="father.personNameBn"], #fatherFirstNameBn', toCleanBanglaName(f.nameBn));
     if (f.nameEn) setInputValue('#fatherNameEn, [name*="father.personNameEn"], #fatherFirstNameEn', f.nameEn);
     if (f.nid) setInputValue('#fatherNid, [name*="fatherNid"]', f.nid);
     if (f.brn) setInputValue('#fatherBrn, [name*="father.ubrn"]', f.brn);
     selectOption('#fatherNationality, [name*="father.personNationality"]', '1');
 
     // Mother
-    if (m.nameBn) setInputValue('#motherNameBn, [name*="mother.personNameBn"], #motherFirstNameBn', m.nameBn);
+    if (m.nameBn) setInputValue('#motherNameBn, [name*="mother.personNameBn"], #motherFirstNameBn', toCleanBanglaName(m.nameBn));
     if (m.nameEn) setInputValue('#motherNameEn, [name*="mother.personNameEn"], #motherFirstNameEn', m.nameEn);
     if (m.nid) setInputValue('#motherNid, [name*="motherNid"]', m.nid);
     if (m.brn) setInputValue('#motherBrn, [name*="mother.ubrn"]', m.brn);

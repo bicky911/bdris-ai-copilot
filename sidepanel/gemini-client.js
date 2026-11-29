@@ -282,6 +282,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
 5. WHATSAPP / LOW-QUALITY PHOTO RULES:
    - Photos may be rotated, skewed, cropped, or WhatsApp-compressed. Read carefully regardless of orientation.
    - NEVER guess or fabricate illegible NID/BRN digits — return "" if any digit cannot be read clearly.
+   - In Bengali names, ALWAYS use Bengali visarga "ঃ" (e.g. "মোঃ", "মোছাঃ"), NEVER ASCII colon ":" ("মো:") or dot "." ("মো.").
    - If the Bengali address or village name contains Bengali digits (e.g. ৫/১), omit Bengali digits or convert to English digits in English fields (never leave Bengali characters/digits in English fields).
 
 Return strictly valid JSON matching this schema:
