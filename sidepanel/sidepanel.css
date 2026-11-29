@@ -767,3 +767,79 @@ body {
   border-color: var(--primary);
   color: #FFFFFF;
 }
+
+/* Recent Profiles Bar */
+.recent-profiles-bar {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.recent-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.recent-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.recent-profiles-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.recent-chip {
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  border-radius: 14px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #1E293B;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.recent-chip:hover {
+  background: #E2E8F0;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Pre-flight Validation Banner */
+.validation-banner {
+  background: #FEF3C7;
+  border: 1px solid #F59E0B;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  color: #92400E;
+  line-height: 1.45;
+}
+
+.validation-banner ul {
+  margin: 4px 0 0 16px;
+  padding: 0;
+}
+
+/* Correction Header Row */
+.correction-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+/* 5-step button grid */
+.step-buttons-grid.step-buttons-5 {
+  grid-template-columns: repeat(3, 1fr);
+}

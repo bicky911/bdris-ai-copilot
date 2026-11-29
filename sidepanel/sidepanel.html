@@ -42,7 +42,7 @@
       <div class="form-group-inline">
         <label for="inlineModelSelect">AI মডেল:</label>
         <select id="inlineModelSelect" class="input-sm" disabled style="background: #eef2f6; color: #1e293b; font-weight: 600;">
-          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite ⭐ (হাই-স্পিড ও নির্ভুল ভিশন)</option>
+          <option value="gemini-3.5-flash-lite" selected>Auto Failover (Gemini 3.5 Flash Lite / Gemini 4)</option>
         </select>
       </div>
 
@@ -121,7 +121,21 @@
         <div id="aiSpinner" class="spinner" style="display: none;"></div>
       </button>
       <div id="aiStatusText" class="ai-status-text" style="display: none;"></div>
+
+      <!-- Quick Attach to BDRIS Upload Step -->
+      <button id="attachFilesBtn" class="btn btn-secondary btn-sm" style="margin-top: 6px; display: none;">
+        📎 BDRIS-এ ছবি সংযুক্ত করুন (Attach Files)
+      </button>
     </section>
+
+    <!-- Recent Profiles (Quick Reload) -->
+    <div id="recentProfilesBar" class="recent-profiles-bar" style="display: none;">
+      <div class="recent-header">
+        <span class="recent-title">🕒 সাম্প্রতিক তথ্য (১ ক্লিকে লোড করুন):</span>
+        <button id="clearHistoryBtn" class="btn-text-link" title="ইতিহাস মুছুন">মুছুন</button>
+      </div>
+      <div id="recentProfilesList" class="recent-profiles-list"></div>
+    </div>
 
     <!-- Section 2: Review & Edit Extracted Data -->
     <section class="card data-section" id="dataSection" style="display: none;">
@@ -201,7 +215,7 @@
                 <option value="THIRD_GENDER">তৃতীয় লিঙ্গ (Other)</option>
               </select>
             </div>
-            <div class="field-col">
+            <div class="field-col" id="birthOrderCol">
               <label>সন্তানের ক্রম (Order):</label>
               <select id="personBirthOrder" class="input-sm">
                 <option value="1">১</option>
@@ -327,16 +341,6 @@
               <input type="text" id="addrVillageEn" class="input-sm" placeholder="Village English">
             </div>
           </div>
-          <div class="field-row">
-            <div class="field-col">
-              <label>বাসা ও সড়ক (বাংলা):</label>
-              <input type="text" id="addrHouseRoadBn" class="input-sm" placeholder="বাসা ও সড়ক">
-            </div>
-            <div class="field-col">
-              <label>House & Road (English):</label>
-              <input type="text" id="addrHouseRoadEn" class="input-sm" placeholder="House and Road">
-            </div>
-          </div>
         </div>
       </div>
 
@@ -367,9 +371,15 @@
 
       <!-- Correction Items Table (if in Correction Mode) -->
       <div id="correctionItemsBlock" class="form-block" style="display: none;">
-        <h3 class="block-title">✏️ সংশোধনের বিষয় ও তালিকা (Corrections to Apply)</h3>
+        <div class="correction-header-row">
+          <h3 class="block-title" style="margin: 0;">✏️ সংশোধনের বিষয় ও তালিকা</h3>
+          <button type="button" id="addCorrectionBtn" class="btn-secondary btn-xs">+ যোগ করুন</button>
+        </div>
         <div id="correctionList" class="correction-list"></div>
       </div>
+
+      <!-- Pre-flight Validation Banner -->
+      <div id="validationBanner" class="validation-banner" style="display: none;"></div>
 
       <!-- Master Autofill Actions -->
       <div class="autofill-section">
@@ -378,25 +388,28 @@
           <span class="btn-text">BDRIS ফর্মে অটোফিল করুন (Autofill Active Step)</span>
         </button>
 
-        <div class="step-buttons-grid">
-          <button id="fillOfficeBtn" class="btn-sub-step" title="ধাপ ১: অফিস ও ঠিকানা নির্বাচন">
-            ১. অফিস/ঠিকানা
+        <div class="step-buttons-grid step-buttons-5">
+          <button id="fillOfficeBtn" class="btn-sub-step" title="ধাপ ১: নিবন্ধন কার্যালয় নির্বাচন">
+            ১. অফিস
           </button>
           <button id="fillPersonBtn" class="btn-sub-step" title="ধাপ ২: ব্যক্তির নাম, জন্ম তারিখ ও জন্মস্থান">
-            ২. ব্যক্তির তথ্য
+            ২. ব্যক্তি
           </button>
           <button id="fillParentsBtn" class="btn-sub-step" title="ধাপ ৩: পিতা ও মাতার নাম, NID">
             ৩. পিতা-মাতা
           </button>
-          <button id="fillContactBtn" class="btn-sub-step" title="ধাপ ৪/৫: আবেদনকারী ও ফোন">
-            ৪. যোগাযোগ (OTP)
+          <button id="fillAddressBtn" class="btn-sub-step" title="ধাপ ৪: স্থায়ী ও বর্তমান ঠিকানা">
+            ৪. ঠিকানা
+          </button>
+          <button id="fillContactBtn" class="btn-sub-step" title="ধাপ ৫: আবেদনকারী ও মোবাইল নম্বর">
+            ৫. আবেদনকারী
           </button>
         </div>
 
         <div class="notice-box">
           <span class="notice-icon">ℹ️</span>
           <span>
-            BDRIS এর নিরাপত্তা নিয়মানুযায়ী SMS OTP এবং চূড়ান্ত সাবমিট বোতাম অপারেটর নিজে যাচাই করে চাপুন।
+            BDRIS এর নিরাপত্তা নিয়মানুযায়ী ক্যাপচা, SMS OTP এবং চূড়ান্ত সাবমিট নিজে যাচাই করে সম্পন্ন করুন।
           </span>
         </div>
       </div>

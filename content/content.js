@@ -78,7 +78,47 @@
         .catch((err) => sendResponse({ success: false, error: err.message }));
       return true; // Keep channel open for async response
     }
+
+    if (message.action === 'ATTACH_FILES_BDRIS') {
+      attachFilesToBdris(message.files || [])
+        .then((result) => sendResponse({ success: true, message: result }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
   });
+
+  async function attachFilesToBdris(files) {
+    if (!files.length) throw new Error('সংযুক্ত করার জন্য কোনো ছবি পাওয়া যায়নি।');
+
+    const allFileInputs = Array.from(document.querySelectorAll('input[type="file"]'))
+      .filter((el) => el.offsetParent !== null && !el.disabled);
+
+    if (allFileInputs.length === 0) {
+      throw new Error('এই পেজে কোনো সক্রিয় ফাইল আপলোড ফিল্ড পাওয়া যায়নি। অনুগ্রহ করে ডকুমেন্ট আপলোড ধাপে যান।');
+    }
+
+    let attachedCount = 0;
+    for (let i = 0; i < Math.min(allFileInputs.length, files.length); i++) {
+      const input = allFileInputs[i];
+      const f = files[i];
+      const resp = await fetch(f.dataUrl);
+      const blob = await resp.blob();
+      const fileObj = new File([blob], f.name || `document_${i + 1}.jpg`, {
+        type: blob.type || 'image/jpeg',
+        lastModified: Date.now()
+      });
+
+      const dt = new DataTransfer();
+      dt.items.add(fileObj);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      highlightElement(input);
+      attachedCount++;
+    }
+
+    return `${attachedCount}টি ডকুমেন্ট সফলভাবে BDRIS ফর্মে সংযুক্ত হয়েছে!`;
+  }
 
   function getActiveStepId() {
     const activeFs = document.querySelector('fieldset.active') || document.querySelector('form fieldset');
@@ -135,6 +175,10 @@
         case 'parents':
           await fillParentsStep3(data);
           report.push('ধাপ ৩ (পিতা ও মাতার বিবরণ)');
+          break;
+        case 'address':
+          await fillAddressStep4(data);
+          report.push('ধাপ ৪ (স্থায়ী ও বর্তমান ঠিকানা)');
           break;
         case 'contact':
           await fillContactStep5(data);

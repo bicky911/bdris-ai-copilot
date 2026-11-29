@@ -85,18 +85,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   const addrPostOfcEn = document.getElementById('addrPostOfcEn');
   const addrVillageBn = document.getElementById('addrVillageBn');
   const addrVillageEn = document.getElementById('addrVillageEn');
-  const addrHouseRoadBn = document.getElementById('addrHouseRoadBn');
-  const addrHouseRoadEn = document.getElementById('addrHouseRoadEn');
 
   const applicantRelation = document.getElementById('applicantRelation');
   const applicantPhone = document.getElementById('applicantPhone');
 
-  // Action Buttons
+  // Action Buttons & Real-World UI Elements
   const autofillAllBtn = document.getElementById('autofillAllBtn');
   const fillOfficeBtn = document.getElementById('fillOfficeBtn');
   const fillPersonBtn = document.getElementById('fillPersonBtn');
   const fillParentsBtn = document.getElementById('fillParentsBtn');
+  const fillAddressBtn = document.getElementById('fillAddressBtn');
   const fillContactBtn = document.getElementById('fillContactBtn');
+  const attachFilesBtn = document.getElementById('attachFilesBtn');
+  const recentProfilesBar = document.getElementById('recentProfilesBar');
+  const recentProfilesList = document.getElementById('recentProfilesList');
+  const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+  const validationBanner = document.getElementById('validationBanner');
+  const addCorrectionBtn = document.getElementById('addCorrectionBtn');
+  const nidRoleSwitcher = document.getElementById('nidRoleSwitcher');
+  const birthOrderCol = document.getElementById('birthOrderCol');
+  const addressAccordion = document.getElementById('addressAccordion');
 
   // 1. Load Settings
   async function loadSettings() {
@@ -274,12 +282,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       modeCorrectionBtn.classList.remove('active');
       correctionSearchFields.style.display = 'none';
       correctionItemsBlock.style.display = 'none';
+      if (nidRoleSwitcher) nidRoleSwitcher.style.display = 'block';
+      if (birthOrderCol) birthOrderCol.style.display = 'block';
+      if (addressAccordion) addressAccordion.style.display = 'block';
     } else {
       modeCorrectionBtn.classList.add('active');
       modeNewBtn.classList.remove('active');
       correctionSearchFields.style.display = 'block';
       correctionItemsBlock.style.display = 'block';
+      if (nidRoleSwitcher) nidRoleSwitcher.style.display = 'none';
+      if (birthOrderCol) birthOrderCol.style.display = 'none';
+      if (addressAccordion) addressAccordion.style.display = 'none';
     }
+    if (typeof updateValidationBanner === 'function') updateValidationBanner();
   }
 
   modeNewBtn.addEventListener('click', () => switchMode('new'));
@@ -352,10 +367,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (uploadedFiles.length === 0) {
       extractAiBtn.disabled = true;
+      if (attachFilesBtn) attachFilesBtn.style.display = 'none';
       return;
     }
 
     extractAiBtn.disabled = false;
+    if (attachFilesBtn) attachFilesBtn.style.display = 'flex';
 
     uploadedFiles.forEach((item, idx) => {
       const origKb = Math.round(item.originalSizeBytes / 1024);
@@ -526,9 +543,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       addrPostOfcEn.value = addr.postOfficeEn || '';
       addrVillageBn.value = addr.villageBn || '';
       addrVillageEn.value = addr.villageEn || '';
-      // House & Road fields are intentionally left blank (user preference)
-      addrHouseRoadBn.value = '';
-      addrHouseRoadEn.value = '';
     }
 
     // Contact
@@ -591,19 +605,64 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       }
     }
+
+    saveRecentProfile(d);
+    updateValidationBanner();
   }
 
   function renderCorrectionItems(corrections) {
     correctionList.innerHTML = '';
-    corrections.forEach((c) => {
+    corrections.forEach((c, idx) => {
       const item = document.createElement('div');
       item.className = 'correction-item';
       item.innerHTML = `
         <span class="corr-field">${c.fieldLabel || c.fieldKey}:</span>
         <span class="corr-val">${c.newValue}</span>
         <span class="badge-tag">${c.reason || 'ভুল লিপিবদ্ধ করা হইয়াছিল'}</span>
+        <button type="button" class="btn-file-remove" title="মুছুন" data-corr-idx="${idx}" style="margin-left:auto;">✖</button>
       `;
+      item.querySelector('[data-corr-idx]').addEventListener('click', () => {
+        if (extractedData && Array.isArray(extractedData.corrections)) {
+          extractedData.corrections.splice(idx, 1);
+          renderCorrectionItems(extractedData.corrections);
+        }
+      });
       correctionList.appendChild(item);
+    });
+  }
+
+  if (addCorrectionBtn) {
+    addCorrectionBtn.addEventListener('click', () => {
+      const fieldOptions = [
+        ['personFirstNameBn', 'নামের প্রথম অংশ বাংলায়'],
+        ['personLastNameBn', 'নামের শেষ অংশ বাংলায়'],
+        ['personFirstNameEn', 'First Name in English'],
+        ['personLastNameEn', 'Last Name in English'],
+        ['dob', 'জন্ম তারিখ (YYYY-MM-DD)'],
+        ['fatherNameBn', 'পিতার নাম বাংলায়'],
+        ['fatherNameEn', 'Father Name in English'],
+        ['motherNameBn', 'মাতার নাম বাংলায়'],
+        ['motherNameEn', 'Mother Name in English']
+      ];
+      const choice = prompt(
+        'কোন তথ্য সংশোধন করতে চান? নম্বর লিখুন:\n' +
+        fieldOptions.map((o, i) => `${i + 1}. ${o[1]}`).join('\n')
+      );
+      const idx = parseInt(choice, 10) - 1;
+      if (isNaN(idx) || idx < 0 || idx >= fieldOptions.length) return;
+      const [fieldKey, fieldLabel] = fieldOptions[idx];
+      const newValue = prompt(`"${fieldLabel}" এর নতুন সঠিক মান লিখুন:`);
+      if (!newValue || !newValue.trim()) return;
+
+      if (!extractedData) extractedData = { mode: 'correction', corrections: [] };
+      if (!Array.isArray(extractedData.corrections)) extractedData.corrections = [];
+      extractedData.corrections.push({
+        fieldKey,
+        fieldLabel,
+        newValue: newValue.trim(),
+        reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল'
+      });
+      renderCorrectionItems(extractedData.corrections);
     });
   }
 
@@ -673,8 +732,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         postOfcEn: addrPostOfcEn.value.trim(),
         villageBn: addrVillageBn.value.trim(),
         villageEn: addrVillageEn.value.trim(),
-        houseRoadBn: addrHouseRoadBn.value.trim(),
-        houseRoadEn: addrHouseRoadEn.value.trim()
+        houseRoadBn: '',
+        houseRoadEn: ''
       },
       applicant: {
         relation: applicantRelation.value,
@@ -850,10 +909,129 @@ document.addEventListener('DOMContentLoaded', async () => {
   fillOfficeBtn.addEventListener('click', () => sendAutofillCommand('office'));
   fillPersonBtn.addEventListener('click', () => sendAutofillCommand('person'));
   fillParentsBtn.addEventListener('click', () => sendAutofillCommand('parents'));
+  if (fillAddressBtn) {
+    fillAddressBtn.addEventListener('click', () => sendAutofillCommand('address'));
+  }
   fillContactBtn.addEventListener('click', () => sendAutofillCommand('contact'));
   if (autofillSearchBtn) {
     autofillSearchBtn.addEventListener('click', () => sendAutofillCommand('search'));
   }
+
+  if (attachFilesBtn) {
+    attachFilesBtn.addEventListener('click', () => {
+      if (!uploadedFiles.length) {
+        showToast('⚠️ আগে ডকুমেন্ট ছবি আপলোড করুন।', '#b45309');
+        return;
+      }
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (!tabs || !tabs.length) return;
+        chrome.tabs.sendMessage(tabs[0].id, {
+          action: 'ATTACH_FILES_BDRIS',
+          files: uploadedFiles.map((f) => ({ name: f.name, dataUrl: f.dataUrl }))
+        }, (res) => {
+          if (chrome.runtime.lastError) {
+            alert(`সংযুক্তি ত্রুটি: ${chrome.runtime.lastError.message}`);
+          } else if (res && res.success) {
+            showToast(`✓ ${res.message}`);
+          } else {
+            alert(res?.error || 'ফাইল সংযুক্ত করা যায়নি।');
+          }
+        });
+      });
+    });
+  }
+
+  function updateValidationBanner() {
+    if (!validationBanner) return;
+    if (dataSection.style.display === 'none') {
+      validationBanner.style.display = 'none';
+      return;
+    }
+    const payload = collectCurrentFormData();
+    const warnings = [];
+    const hasBengali = (s) => /[\u0980-\u09FF]/.test(String(s || ''));
+    const digitsOnly = (s) => String(s || '').replace(/\D/g, '');
+
+    if (payload.mode === 'correction' && payload.search?.brn17) {
+      const brn = digitsOnly(payload.search.brn17);
+      if (brn && brn.length !== 17) warnings.push(`সংশোধনের BRN ১৭ ডিজিটের নয় (${brn.length} ডিজিট)`);
+    }
+    const fNid = digitsOnly(payload.father?.nid);
+    if (fNid && ![10, 13, 17].includes(fNid.length)) warnings.push(`পিতার NID ${fNid.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
+    const mNid = digitsOnly(payload.mother?.nid);
+    if (mNid && ![10, 13, 17].includes(mNid.length)) warnings.push(`মাতার NID ${mNid.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
+    const mob = digitsOnly(payload.applicant?.phone);
+    if (mob && !/^01\d{9}$/.test(mob)) warnings.push(`মোবাইল নম্বর (${mob}) ১১ ডিজিটের 01... ফরম্যাটে নয়`);
+    if (hasBengali(payload.person?.firstNameEn) || hasBengali(payload.person?.lastNameEn)) {
+      warnings.push('ব্যক্তির ইংরেজি নামে বাংলা অক্ষর রয়েছে');
+    }
+    if (hasBengali(payload.address?.postOfcEn) || hasBengali(payload.address?.villageEn)) {
+      warnings.push('ঠিকানার ইংরেজি ঘরে বাংলা অক্ষর রয়েছে');
+    }
+
+    if (warnings.length === 0) {
+      validationBanner.style.display = 'none';
+      validationBanner.innerHTML = '';
+    } else {
+      validationBanner.style.display = 'block';
+      validationBanner.innerHTML = `<strong>⚠️ যাচাই করুন:</strong><ul>${warnings.map((w) => `<li>${w}</li>`).join('')}</ul>`;
+    }
+  }
+
+  dataSection.addEventListener('input', updateValidationBanner);
+  dataSection.addEventListener('change', updateValidationBanner);
+
+  function saveRecentProfile(d) {
+    if (!d || (!d.person?.nameBn && !d.person?.nameEn && !d.search?.brn17)) return;
+    chrome.storage.local.get(['recentBdrisProfiles'], (res) => {
+      const list = Array.isArray(res.recentBdrisProfiles) ? res.recentBdrisProfiles : [];
+      const label = d.person?.nameBn || d.person?.nameEn || d.search?.brn17 || 'অজানা';
+      const entry = {
+        id: Date.now(),
+        label: `${d.mode === 'correction' ? '✏️' : '📝'} ${label}`,
+        data: d
+      };
+      const filtered = list.filter((x) => x.label !== entry.label).slice(0, 4);
+      const updated = [entry, ...filtered];
+      chrome.storage.local.set({ recentBdrisProfiles: updated }, renderRecentProfiles);
+    });
+  }
+
+  function renderRecentProfiles() {
+    if (!recentProfilesBar || !recentProfilesList) return;
+    chrome.storage.local.get(['recentBdrisProfiles'], (res) => {
+      const list = Array.isArray(res.recentBdrisProfiles) ? res.recentBdrisProfiles : [];
+      if (list.length === 0) {
+        recentProfilesBar.style.display = 'none';
+        return;
+      }
+      recentProfilesBar.style.display = 'block';
+      recentProfilesList.innerHTML = '';
+      list.forEach((entry) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'recent-chip';
+        btn.textContent = entry.label;
+        btn.addEventListener('click', () => {
+          extractedData = JSON.parse(JSON.stringify(entry.data));
+          switchMode(extractedData.mode === 'correction' ? 'correction' : 'new');
+          populateFormWithData(extractedData);
+          dataSection.style.display = 'block';
+          emptyGuide.style.display = 'none';
+          showToast('✓ সাম্প্রতিক তথ্য লোড হয়েছে');
+        });
+        recentProfilesList.appendChild(btn);
+      });
+    });
+  }
+
+  if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener('click', () => {
+      chrome.storage.local.remove('recentBdrisProfiles', renderRecentProfiles);
+    });
+  }
+
+  renderRecentProfiles();
 
   function showToast(msg, bgColor = '#006A4E', durationMs = 2800) {
     const toast = document.createElement('div');
