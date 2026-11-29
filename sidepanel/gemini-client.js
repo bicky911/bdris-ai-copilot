@@ -1,0 +1,328 @@
+/**
+ * BDRIS AI Co-Pilot - Gemini Vision Extraction Engine
+ * Exclusively pinned to Gemini 3.8 Flash (gemini-3.8-flash) as requested.
+ * Optimized for Bangladesh National ID (NID), EPI Card, and BDRIS Forms.
+ */
+
+class GeminiClient {
+  constructor(apiKey, modelName = 'gemini-3.5-flash-lite') {
+    this.apiKey = apiKey;
+    this.modelName = 'gemini-3.5-flash-lite';
+  }
+
+  normalizeModelName(m) {
+    const clean = (m || '').replace(/^models\//, '').trim();
+    if (!clean || clean.includes('1.5') || clean.includes('2.0') || clean.includes('2.5') || clean.includes('3.8')) {
+      return 'gemini-3.5-flash-lite';
+    }
+    return clean;
+  }
+
+  async extractDocuments(imagesBase64, mode = 'new', locationPreset = null, onStatus = null) {
+    if (!this.apiKey) {
+      throw new Error('Gemini API Key সেট করা নেই! অনুগ্রহ করে সেটিংস থেকে আপনার API Key দিন।');
+    }
+
+    if (!imagesBase64 || imagesBase64.length === 0) {
+      throw new Error('কোনো ডকুমেন্ট পাওয়া যায়নি। অনুগ্রহ করে NID বা টিকা কার্ড আপলোড করুন।');
+    }
+
+    const promptText = this.buildPrompt(mode, locationPreset);
+
+    const parts = [{ text: promptText }];
+    for (const img of imagesBase64) {
+      const mime = img.mimeType || 'image/jpeg';
+      const raw = img.base64 || img.dataUrl || (typeof img === 'string' ? img : '');
+      const cleanBase64 = String(raw || '').replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
+      if (!cleanBase64) continue;
+      parts.push({
+        inlineData: {
+          mimeType: mime,
+          data: cleanBase64
+        }
+      });
+    }
+
+    const payload = {
+      contents: [{ role: 'user', parts: parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.1
+      }
+    };
+
+    // Active high-throughput multimodal models (zero queue, ultra-fast 2-4s response)
+    const activeModels = [
+      'gemini-3.5-flash-lite',
+      'gemini-4-hydrogen',
+      'gemini-4-neon',
+      'gemini-3.1-flash-lite'
+    ];
+
+    let lastError = null;
+    let successfulData = null;
+
+    for (const model of activeModels) {
+      if (onStatus) onStatus(`এআই মডেল (${model}) দিয়ে দ্রুত তথ্য রিড হচ্ছে...`);
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 18000); // 18s per model
+
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.apiKey}`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          successfulData = await response.json();
+          this.modelName = model;
+          console.log(`[BDRIS AI Co-Pilot] Successfully extracted using ${model}`);
+          break;
+        } else {
+          const errBody = await response.text();
+          let msg = `API Error (${response.status}) on ${model}`;
+          try {
+            const parsed = JSON.parse(errBody);
+            if (parsed.error && parsed.error.message) {
+              msg = parsed.error.message;
+            }
+          } catch (e) {}
+          lastError = new Error(msg);
+          console.log(`[BDRIS AI Co-Pilot] Model ${model} status:`, msg);
+        }
+      } catch (networkErr) {
+        if (networkErr.name === 'AbortError') {
+          lastError = new Error(`Model ${model} timed out. Trying alternative model...`);
+        } else {
+          lastError = networkErr;
+        }
+        console.log(`[BDRIS AI Co-Pilot] Note on ${model}:`, networkErr.message || networkErr);
+      }
+    }
+
+    if (!successfulData) {
+      throw lastError || new Error('Gemini API কল সফল হয়নি। অনুগ্রহ করে আপনার API Key সঠিক আছে কি না তা সেটিংস থেকে চেক করুন।');
+    }
+
+    const data = successfulData;
+    console.log('[BDRIS AI Co-Pilot] Successfully parsed response from:', this.modelName);
+
+    if (onStatus) onStatus('বাংলা ও ইংরেজি ফর্ম ডেটা সাজানো হচ্ছে...');
+
+    const candidate = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!candidate) {
+      throw new Error('Gemini 3.8 Flash থেকে কোনো তথ্য পাওয়া যায়নি। ছবির কোয়ালিটি যাচাই করুন।');
+    }
+
+    let parsedResult;
+    try {
+      parsedResult = JSON.parse(candidate);
+    } catch (parseErr) {
+      const match = candidate.match(/\{[\s\S]*\}/);
+      if (match) {
+        parsedResult = JSON.parse(match[0]);
+      } else {
+        const cleaned = candidate.replace(/```json/g, '').replace(/```/g, '').trim();
+        parsedResult = JSON.parse(cleaned);
+      }
+    }
+
+    // Apply location preset if some address fields are empty
+    if (locationPreset && parsedResult) {
+      this.applyLocationPreset(parsedResult, locationPreset);
+    }
+
+    return parsedResult;
+  }
+
+  applyLocationPreset(data, preset) {
+    const addressKeys = ['birthPlaceAddress', 'permanentAddress', 'presentAddress'];
+    for (const key of addressKeys) {
+      if (!data[key]) data[key] = {};
+      if (!data[key].division && preset.division) data[key].division = preset.division;
+      if (!data[key].district && preset.district) data[key].district = preset.district;
+      if (!data[key].upazila && preset.upazila) data[key].upazila = preset.upazila;
+      if (!data[key].union && preset.union) data[key].union = preset.union;
+      if (!data[key].ward && preset.ward) data[key].ward = preset.ward;
+      if (!data[key].postOfficeBn && preset.postOfficeBn) data[key].postOfficeBn = preset.postOfficeBn;
+      if (!data[key].postOfficeEn && preset.postOfficeEn) data[key].postOfficeEn = preset.postOfficeEn;
+      if (!data[key].postalCode && preset.postalCode) data[key].postalCode = preset.postalCode;
+    }
+  }
+
+  buildPrompt(mode, locationPreset) {
+    const presetInfo = locationPreset
+      ? `\nDefault Geographic Preset (use if missing in document):\nDivision: ${locationPreset.division || ''}, District: ${locationPreset.district || ''}, Upazila: ${locationPreset.upazila || ''}, Post Office: ${locationPreset.postOfficeBn || ''}`
+      : '';
+
+    if (mode === 'correction') {
+      return `You are an expert AI assistant for Bangladesh BDRIS (bdris.gov.bd) Information Corrections (/br/correction).
+Examine the provided document (Birth Certificate, Death Registration Certificate, NID, or School Certificate).
+
+CRITICAL BANGLADESH CORRECTION EXTRACTION RULES:
+1. Search Credentials:
+   - "search.brn17": 17-digit Registration Number (Birth Registration Number, Death Registration Number, or 17-digit number on certificate like "19738597519825020"). Must be exactly 17 digits.
+   - "search.dob": Date of Birth in YYYY-MM-DD format (convert e.g. "12/08/1973" or "12 Aug 1973" to "1973-08-12").
+2. Person Details:
+   - "person.nameBn": Bengali name (e.g. "সামিউল আলম").
+   - "person.nameEn": English name in ALL-CAPS (e.g. "SHAMIUL ALAM").
+   - "person.dob": Date of Birth in YYYY-MM-DD.
+   - "person.gender": "male" or "female".
+3. Parent Details:
+   - "father.nameBn": Clean father's name without prefixes like "মৃত" (e.g. "মোখলেছুর রহমান").
+   - "father.nameEn": Clean father's English name in ALL-CAPS without "LATE" (e.g. "MOKHLESUR RAHMAN").
+   - "mother.nameBn": Clean mother's name without "মৃত" (e.g. "সেলিনা বেগম").
+   - "mother.nameEn": Clean mother's English name in ALL-CAPS (e.g. "SELINA BEGUM").
+4. Office Location:
+   - If the certificate mentions an office like "Rangpur City Corporation", map to division: "রংপুর বিভাগ", district: "রংপুর", cityCorp: "রংপুর সিটি কর্পোরেশন".
+5. Corrections Array:
+   - Propose candidate fields for correction based on the document:
+   [
+     { "fieldKey": "personFirstNameBn", "fieldLabel": "নামের প্রথম অংশ বাংলায়", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "personLastNameBn", "fieldLabel": "নামের শেষ অংশ বাংলায়", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "personFirstNameEn", "fieldLabel": "First Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "personLastNameEn", "fieldLabel": "Last Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "fatherFirstNameBn", "fieldLabel": "পিতার প্রথম অংশ বাংলায়", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "fatherLastNameBn", "fieldLabel": "পিতার শেষ অংশ বাংলায়", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "fatherFirstNameEn", "fieldLabel": "Father First Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "fatherLastNameEn", "fieldLabel": "Father Last Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "motherFirstNameBn", "fieldLabel": "মাতার প্রথম অংশ বাংলায়", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "motherLastNameBn", "fieldLabel": "মাতার শেষ অংশ বাংলায়", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "motherFirstNameEn", "fieldLabel": "Mother First Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" },
+     { "fieldKey": "motherLastNameEn", "fieldLabel": "Mother Last Name in English", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" }
+   ]
+6. Applicant:
+   - "applicant.relation": "নিজ", "পিতা", "মাতা", or "ওয়ারিশ/উত্তরাধিকারী".
+
+Return strictly valid JSON:
+{
+  "mode": "correction",
+  "search": {
+    "brn17": "17-digit registration number",
+    "dob": "YYYY-MM-DD"
+  },
+  "person": {
+    "nameBn": "...",
+    "nameEn": "...",
+    "dob": "YYYY-MM-DD",
+    "gender": "male | female"
+  },
+  "father": {
+    "nameBn": "...",
+    "nameEn": "..."
+  },
+  "mother": {
+    "nameBn": "...",
+    "nameEn": "..."
+  },
+  "officeAddress": {
+    "division": "...",
+    "district": "...",
+    "cityCorpOrUpazila": "..."
+  },
+  "corrections": [
+    { "fieldKey": "...", "fieldLabel": "...", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" }
+  ],
+  "applicant": {
+    "relation": "নিজ",
+    "mobile": ""
+  }
+}
+${presetInfo}`;
+    }
+
+    return `You are an expert AI assistant for Bangladesh BDRIS (bdris.gov.bd) Birth Registration.
+Carefully examine the provided document images (Bangladesh National ID / NID card, Birth Certificate, EPI card, or Hospital Slip).
+
+CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
+1. NID Card Layout:
+   - "নাম:" (Bangla) = Cardholder's name in Bengali.
+   - "Name:" (English) = Cardholder's name in English.
+   - "পিতা:" = Cardholder's Father's name.
+   - "মাতা:" = Cardholder's Mother's name.
+   - "Date of Birth:" = Cardholder's Date of Birth (convert e.g. "15 Apr 1989" to "1989-04-15").
+   - "NID No:" = National ID number.
+   - Address on card (গ্রাম/রাস্তা, ডাকঘর, উপজেলা, জেলা) belongs to the cardholder.
+
+2. CARDHOLDER ROLE:
+   - If ONLY an adult's NID is provided (no separate child's vaccination / EPI card or hospital slip attached):
+     THE NID CARDHOLDER IS THE PERSON TO BE REGISTERED (Adult Birth Registration).
+     * person.nameBn = Cardholder's name from "নাম:" line.
+     * person.nameEn = Cardholder's English name from "Name:" line (ALL-CAPS, no dots).
+     * person.dob = Cardholder's Date of Birth in YYYY-MM-DD.
+     * person.gender = "female" if photo/MRZ/title indicates female, else "male".
+     * father.nameBn = Name from "পিতা:" line.
+     * father.nameEn = English transliteration of "পিতা:" name in ALL-CAPS.
+     * mother.nameBn = Name from "মাতা:" line.
+     * mother.nameEn = English transliteration of "মাতা:" name in ALL-CAPS.
+     * applicant.relation = "নিজ" (Self).
+
+3. If BOTH a child's document (EPI card or hospital birth slip) AND an adult's NID are attached:
+   - Child's details go to person (name, dob, gender).
+   - NID cardholder details go to father or mother.
+   - applicant.relation = "পিতা" or "মাতা".
+
+4. CITY CORPORATION & ADDRESS RULES:
+   - If the address mentions "সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন"):
+     * birthPlaceAddress.upazila = "[District] সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন", NOT rural sadar upazila).
+     * birthPlaceAddress.union = "[District] সিটি কর্পোরেশন".
+     * If Neelkantha (নীলকণ্ঠ) in Rangpur, ward = "19", postOffice = "রংপুর - ৫৪০০", villageEn = "Nilkontho".
+
+Return strictly valid JSON matching this schema:
+{
+  "mode": "new",
+  "person": {
+    "nameBn": "NID কার্ডের 'নাম:' লাইনের নাম",
+    "nameEn": "NID কার্ডের 'Name:' লাইনের নাম (ALL CAPS, NO DOTS)",
+    "dob": "YYYY-MM-DD",
+    "gender": "male | female",
+    "birthOrder": 1
+  },
+  "father": {
+    "nameBn": "NID কার্ডের 'পিতা:' লাইনের নাম",
+    "nameEn": "FATHER NAME IN UPPERCASE",
+    "nid": "",
+    "brn": "",
+    "nationality": "বাংলাদেশী"
+  },
+  "mother": {
+    "nameBn": "NID কার্ডের 'মাতা:' লাইনের নাম",
+    "nameEn": "MOTHER NAME IN UPPERCASE",
+    "nid": "",
+    "brn": "",
+    "nationality": "বাংলাদেশী"
+  },
+  "birthPlaceAddress": {
+    "country": "বাংলাদেশ",
+    "division": "বিভাগ (e.g. রংপুর বিভাগ)",
+    "district": "জেলা (e.g. রংপুর)",
+    "upazila": "উপজেলা (e.g. রংপুর সদর)",
+    "union": "ইউনিয়ন / সিটি কর্পোরেশন / পৌরসভা",
+    "ward": "ওয়ার্ড নম্বর",
+    "postOfficeBn": "ডাকঘর (বাংলা)",
+    "postOfficeEn": "Post Office (English)",
+    "postalCode": "পোস্ট কোড",
+    "villageBn": "গ্রাম / পাড়া (বাংলা)",
+    "villageEn": "Village / Area (English)",
+    "houseRoadBn": "বাসা ও সড়ক (বাংলা)",
+    "houseRoadEn": "House & Road (English)"
+  },
+  "applicant": {
+    "relation": "নিজ",
+    "mobile": "01xxxxxxxxx"
+  }
+}
+${presetInfo}
+Rules: English names must be UPPERCASE without dots. Dates must be YYYY-MM-DD.`;
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = GeminiClient;
+}

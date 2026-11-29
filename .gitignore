@@ -1,0 +1,18 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+
+# Sensitive environment and key files
+.env
+.env.*
+*.pem
+*.key
+
+# Archive files
+*.zip
+*.tar.gz
+*.crx

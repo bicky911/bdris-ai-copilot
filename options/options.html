@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <title>BDRIS AI Co-Pilot - Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="logo-group">
+        <div class="logo-badge">🇧🇩</div>
+        <div>
+          <h1>BDRIS AI Co-Pilot সেটিংস</h1>
+          <p class="subtitle">Gemini API ও স্থায়ী লোকেশন প্রিসেট কনফিগার করুন</p>
+        </div>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>🔑 Google Gemini API সেটিংস</h2>
+      <p class="desc">
+        ডকুমেন্ট (NID, EPI কার্ড, জন্ম সনদ) থেকে স্বয়ংক্রিয়ভাবে বাংলা ও ইংরেজি তথ্য পড়তে Gemini Vision API প্রয়োজন।
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" class="link">এখান থেকে ফ্রি API Key নিন (Google AI Studio)</a>
+      </p>
+      <div class="form-group">
+        <label for="apiKey">Gemini API Key:</label>
+        <input type="password" id="apiKey" placeholder="AIzaSy..." class="input-text">
+        <button type="button" id="toggleApiKey" class="btn-secondary btn-sm">দেখুন / লুকান</button>
+      </div>
+
+      <div class="form-group">
+        <label for="modelSelect">AI মডেল:</label>
+        <select id="modelSelect" class="input-select" disabled style="background: #eef2f6; color: #1e293b; font-weight: 600;">
+          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite ⭐ (হাই-স্পিড ও নির্ভুল ভিশন)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📌 ডিফল্ট অফিস ও লোকেশন প্রিসেট (Saved Location Profile)</h2>
+      <p class="desc">
+        আপনি যদি প্রতিদিন একই ইউনিয়ন/উপজেলা বা পৌরসভা অফিসে আবেদন করেন, তাহলে নিচে সেগুলো সেভ করে রাখুন। 
+        ফর্মের ৬ স্তরের ড্রপডাউন (বিভাগ -> জেলা -> উপজেলা -> ইউনিয়ন -> ওয়ার্ড) প্রতিবার আর ম্যানুয়ালি সিলেক্ট করতে হবে না!
+      </p>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="presetDivision">বিভাগ (Division):</label>
+          <input type="text" id="presetDivision" placeholder="যেমন: ঢাকা" class="input-text">
+        </div>
+        <div class="form-group">
+          <label for="presetDistrict">জেলা (District):</label>
+          <input type="text" id="presetDistrict" placeholder="যেমন: গাজীপুর" class="input-text">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="presetUpazila">উপজেলা / সিটি কর্পোরেশন:</label>
+          <input type="text" id="presetUpazila" placeholder="যেমন: কালিয়াকৈর" class="input-text">
+        </div>
+        <div class="form-group">
+          <label for="presetUnion">ইউনিয়ন পরিষদ / পৌরসভা:</label>
+          <input type="text" id="presetUnion" placeholder="যেমন: বোয়ালী" class="input-text">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="presetWard">ওয়ার্ড নম্বর:</label>
+          <input type="text" id="presetWard" placeholder="যেমন: ০২ বা 02" class="input-text">
+        </div>
+        <div class="form-group">
+          <label for="presetPostalCode">পোস্ট কোড (Postal Code):</label>
+          <input type="text" id="presetPostalCode" placeholder="যেমন: 1750" class="input-text">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="presetPostOfficeBn">ডাকঘর (বাংলা):</label>
+          <input type="text" id="presetPostOfficeBn" placeholder="যেমন: কালিয়াকৈর" class="input-text">
+        </div>
+        <div class="form-group">
+          <label for="presetPostOfficeEn">Post Office (English):</label>
+          <input type="text" id="presetPostOfficeEn" placeholder="e.g. Kaliakair" class="input-text">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="presetVillageBn">গ্রাম / পাড়া (বাংলা):</label>
+          <input type="text" id="presetVillageBn" placeholder="যেমন: সোনাতলা" class="input-text">
+        </div>
+        <div class="form-group">
+          <label for="presetVillageEn">Village / Area (English):</label>
+          <input type="text" id="presetVillageEn" placeholder="e.g. Sonatola" class="input-text">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>⚙️ অতিরিক্ত সেটিংস</h2>
+      <div class="checkbox-group">
+        <label>
+          <input type="checkbox" id="autoCompressImages" checked>
+          <span>আপলোড করা ছবি স্বয়ংক্রিয়ভাবে < 100KB সাইজে কম্প্রেস করুন (BDRIS লিমিট মানার জন্য)</span>
+        </label>
+      </div>
+      <div class="checkbox-group">
+        <label>
+          <input type="checkbox" id="uppercaseEnglishNames" checked>
+          <span>ইংরেজি নাম স্বয়ংক্রিয়ভাবে বড় হাতের অক্ষরে (ALL-CAPS) রূপান্তর করুন এবং ডট (.) বাদ দিন</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="saveBtn" class="btn-primary">💾 সেটিংস সংরক্ষণ করুন (Save Settings)</button>
+      <span id="saveStatus" class="status-msg"></span>
+    </div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

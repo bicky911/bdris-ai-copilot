@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <title>BDRIS AI Co-Pilot</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <span class="flag-icon">🇧🇩</span>
+        <div>
+          <h1 class="app-title">BDRIS AI Co-Pilot</h1>
+          <span class="app-subtitle">জন্ম নিবন্ধন সহকারী</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <button id="openSettingsBtn" class="icon-btn" title="সেটিংস (Settings)">⚙️ সেটিংস</button>
+      </div>
+    </header>
+
+    <!-- Inline Settings Drawer -->
+    <div id="settingsDrawer" class="settings-drawer" style="display: none;">
+      <div class="settings-drawer-header">
+        <h3 class="drawer-title">⚙️ সেটিংস ও কনফিগারেশন</h3>
+        <button id="closeSettingsBtn" class="btn-close-sm" title="বন্ধ করুন">✖</button>
+      </div>
+
+      <!-- API Key Field -->
+      <div class="form-group-inline">
+        <label for="inlineApiKey">Google Gemini API Key:</label>
+        <div class="input-with-button">
+          <input type="password" id="inlineApiKey" placeholder="AIzaSy..." class="input-sm">
+          <button type="button" id="toggleInlineApiKey" class="btn-secondary btn-xs">দেখুন</button>
+        </div>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" class="link-xs">🔑 ফ্রি API Key সংগ্রহ করুন (Google AI Studio)</a>
+      </div>
+
+      <!-- Model Select -->
+      <div class="form-group-inline">
+        <label for="inlineModelSelect">AI মডেল:</label>
+        <select id="inlineModelSelect" class="input-sm" disabled style="background: #eef2f6; color: #1e293b; font-weight: 600;">
+          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite ⭐ (হাই-স্পিড ও নির্ভুল ভিশন)</option>
+        </select>
+      </div>
+
+      <!-- Quick Location Preset -->
+      <div class="form-group-inline">
+        <label>📌 ডিফল্ট অফিস ও লোকেশন প্রিসেট:</label>
+        <div class="field-row">
+          <input type="text" id="inlinePresetDivision" placeholder="বিভাগ (যেমন: ঢাকা)" class="input-sm">
+          <input type="text" id="inlinePresetDistrict" placeholder="জেলা (যেমন: গাজীপুর)" class="input-sm">
+        </div>
+        <div class="field-row" style="margin-top: 4px;">
+          <input type="text" id="inlinePresetUpazila" placeholder="উপজেলা (যেমন: কালিয়াকৈর)" class="input-sm">
+          <input type="text" id="inlinePresetUnion" placeholder="ইউনিয়ন পরিষদ (যেমন: বোয়ালী)" class="input-sm">
+        </div>
+        <div class="field-row" style="margin-top: 4px;">
+          <input type="text" id="inlinePresetWard" placeholder="ওয়ার্ড (যেমন: ০২)" class="input-sm">
+          <input type="text" id="inlinePresetPostalCode" placeholder="পোস্ট কোড (যেমন: 1750)" class="input-sm">
+        </div>
+      </div>
+
+      <div class="settings-drawer-actions">
+        <button id="saveInlineSettingsBtn" class="btn btn-primary btn-sm">💾 সংরক্ষণ করুন (Save)</button>
+        <button id="openFullTabBtn" class="btn btn-secondary btn-sm" title="নতুন ট্যাবে বড় করে খুলুন">নতুন ট্যাবে ↗</button>
+      </div>
+      <div id="inlineSaveStatus" class="inline-save-status"></div>
+    </div>
+
+    <!-- Portal Connection Status Banner -->
+    <div id="portalStatusBanner" class="status-banner status-waiting">
+      <span class="status-dot"></span>
+      <span id="portalStatusText">BDRIS ট্যাব চেক করা হচ্ছে...</span>
+    </div>
+
+    <!-- Mode Selector: New Application vs Correction -->
+    <div class="mode-selector">
+      <button id="modeNewBtn" class="mode-btn active" data-mode="new">
+        <span class="mode-icon">📝</span>
+        <span class="mode-label">নতুন নিবন্ধন</span>
+      </button>
+      <button id="modeCorrectionBtn" class="mode-btn" data-mode="correction">
+        <span class="mode-icon">✏️</span>
+        <span class="mode-label">তথ্য সংশোধন</span>
+      </button>
+    </div>
+
+    <!-- Active Location Preset Pill -->
+    <div id="presetPillContainer" class="preset-pill-container" style="display: none;">
+      <span class="preset-label">📌 প্রিসেট অফিস:</span>
+      <span id="presetSummaryText" class="preset-value">ঢাকা > কালিয়াকৈর > বোয়ালী</span>
+      <button id="editPresetLink" class="btn-text-link">পরিবর্তন</button>
+    </div>
+
+    <!-- Section 1: Document Upload & AI Processing -->
+    <section class="card upload-section">
+      <div class="section-header">
+        <h2>📄 ডকুমেন্ট আপলোড (NID, EPI, স্লিপ)</h2>
+        <span class="badge-tag" id="fileCountBadge">০টি ফাইল</span>
+      </div>
+
+      <div id="dropZone" class="drop-zone">
+        <div class="drop-zone-content">
+          <span class="drop-icon">📸</span>
+          <p class="drop-title">এখানে ছবি বা ডকুমেন্ট ড্রপ করুন</p>
+          <p class="drop-subtitle">বা ব্রাউজ করতে ক্লিক করুন (NID, টিকা কার্ড, স্লিপ)</p>
+          <input type="file" id="fileInput" multiple accept="image/*,application/pdf" class="file-input-hidden">
+        </div>
+      </div>
+
+      <!-- File Previews with Compression info -->
+      <div id="filePreviewList" class="file-preview-list"></div>
+
+      <!-- AI Action Button -->
+      <button id="extractAiBtn" class="btn btn-ai" disabled>
+        <span class="btn-icon">🤖</span>
+        <span class="btn-text">এআই দিয়ে তথ্য বের করুন (Extract Data)</span>
+        <div id="aiSpinner" class="spinner" style="display: none;"></div>
+      </button>
+      <div id="aiStatusText" class="ai-status-text" style="display: none;"></div>
+    </section>
+
+    <!-- Section 2: Review & Edit Extracted Data -->
+    <section class="card data-section" id="dataSection" style="display: none;">
+      <div class="section-header">
+        <h2>📋 সংগৃহীত তথ্য যাচাই করুন</h2>
+        <button id="resetDataBtn" class="btn-text-link">নতুন আবেদন</button>
+      </div>
+
+      <!-- Correction Search Specific Fields -->
+      <div id="correctionSearchFields" class="form-block" style="display: none;">
+        <h3 class="block-title">🔍 অনুসন্ধান তথ্য (17 Digit BRN & DOB)</h3>
+        <div class="field-row">
+          <div class="field-col">
+            <label>১৭ ডিজিট জন্ম নিবন্ধন নম্বর (BRN):</label>
+            <input type="text" id="corrBrn17" class="input-sm" placeholder="2005xxxxxxxxxxxxx">
+          </div>
+          <div class="field-col">
+            <label>জন্ম তারিখ (DOB):</label>
+            <input type="date" id="corrDob" class="input-sm">
+          </div>
+        </div>
+        <button id="autofillSearchBtn" class="btn btn-secondary btn-sm" style="margin-top: 8px;">
+          ⚡ BDRIS এ অনুসন্ধান করুন (Search Record)
+        </button>
+      </div>
+
+      <!-- Quick Role Switcher for Uploaded NID -->
+      <div id="nidRoleSwitcher" class="nid-role-switcher">
+        <span class="switcher-hint">💡 আপলোডকৃত NID টি কার? (যাচাই করুন)</span>
+        <div class="switcher-buttons">
+          <button type="button" id="roleApplicantBtn" class="btn-role-tab" title="আবেদনকারী যদি নিজের জন্ম নিবন্ধনের জন্য নিজের NID দেন">
+            👤 আবেদনকারীর নিজের NID (বড়দের আবেদন)
+          </button>
+          <button type="button" id="roleChildBtn" class="btn-role-tab active" title="সন্তানের জন্ম নিবন্ধনের জন্য যদি পিতার NID দেন">
+            👶 পিতার NID (সন্তানের নতুন আবেদন)
+          </button>
+        </div>
+      </div>
+
+      <!-- Person Details -->
+      <div class="accordion-item open" id="personAccordion">
+        <div class="accordion-header">
+          <span class="acc-title">👤 নিবন্ধনাধীন ব্যক্তি (Person to Register)</span>
+          <span class="acc-toggle">▼</span>
+        </div>
+        <div class="accordion-body">
+          <div class="field-row">
+            <div class="field-col">
+              <label>নামের প্রথম অংশ (বাংলা):</label>
+              <input type="text" id="personFirstNameBn" class="input-sm" placeholder="যেমন: মোঃ">
+            </div>
+            <div class="field-col">
+              <label>নামের শেষ অংশ (বাংলা):</label>
+              <input type="text" id="personLastNameBn" class="input-sm" placeholder="যেমন: রহিম">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>First Name (English):</label>
+              <input type="text" id="personFirstNameEn" class="input-sm uppercase" placeholder="e.g. MD">
+            </div>
+            <div class="field-col">
+              <label>Last Name (English):</label>
+              <input type="text" id="personLastNameEn" class="input-sm uppercase" placeholder="e.g. RAHIM">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>জন্ম তারিখ (Date of Birth):</label>
+              <input type="date" id="personDob" class="input-sm">
+            </div>
+            <div class="field-col">
+              <label>লিঙ্গ (Gender):</label>
+              <select id="personGender" class="input-sm">
+                <option value="MALE">পুরুষ (Male)</option>
+                <option value="FEMALE">মহিলা (Female)</option>
+                <option value="THIRD_GENDER">তৃতীয় লিঙ্গ (Other)</option>
+              </select>
+            </div>
+            <div class="field-col">
+              <label>সন্তানের ক্রম (Order):</label>
+              <select id="personBirthOrder" class="input-sm">
+                <option value="1">১</option>
+                <option value="2">২</option>
+                <option value="3">৩</option>
+                <option value="4">৪</option>
+                <option value="5">৫</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Parents Details -->
+      <div class="accordion-item open" id="parentsAccordion">
+        <div class="accordion-header">
+          <span class="acc-title">👨‍👩‍👧 পিতা ও মাতার তথ্য (Parents)</span>
+          <span class="acc-toggle">▼</span>
+        </div>
+        <div class="accordion-body">
+          <!-- Father -->
+          <div class="sub-block-title">পিতার তথ্য (Father)</div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>পিতার নাম (বাংলা):</label>
+              <input type="text" id="fatherNameBn" class="input-sm" placeholder="পিতার বাংলা নাম">
+            </div>
+            <div class="field-col">
+              <label>Father's Name (English):</label>
+              <input type="text" id="fatherNameEn" class="input-sm uppercase" placeholder="FATHER ENGLISH NAME">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>পিতার NID নম্বর:</label>
+              <input type="text" id="fatherNid" class="input-sm" placeholder="10/13/17 ডিজিট">
+            </div>
+            <div class="field-col">
+              <label>পিতার জন্ম নিবন্ধন নম্বর (BRN):</label>
+              <input type="text" id="fatherBrn" class="input-sm" placeholder="১৭ ডিজিট (যদি থাকে)">
+            </div>
+          </div>
+
+          <!-- Mother -->
+          <div class="sub-block-title" style="margin-top: 10px;">মাতার তথ্য (Mother)</div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>মাতার নাম (বাংলা):</label>
+              <input type="text" id="motherNameBn" class="input-sm" placeholder="মাতার বাংলা নাম">
+            </div>
+            <div class="field-col">
+              <label>Mother's Name (English):</label>
+              <input type="text" id="motherNameEn" class="input-sm uppercase" placeholder="MOTHER ENGLISH NAME">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>মাতার NID নম্বর:</label>
+              <input type="text" id="motherNid" class="input-sm" placeholder="10/13/17 ডিজিট">
+            </div>
+            <div class="field-col">
+              <label>মাতার জন্ম নিবন্ধন নম্বর (BRN):</label>
+              <input type="text" id="motherBrn" class="input-sm" placeholder="১৭ ডিজিট (যদি থাকে)">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Address Details -->
+      <div class="accordion-item" id="addressAccordion">
+        <div class="accordion-header">
+          <span class="acc-title">📍 ঠিকানার বিবরণ (Address Breakdown)</span>
+          <span class="acc-toggle">▶</span>
+        </div>
+        <div class="accordion-body" style="display: none;">
+          <div class="field-row">
+            <div class="field-col">
+              <label>বিভাগ (Division):</label>
+              <input type="text" id="addrDivision" class="input-sm" placeholder="যেমন: ঢাকা">
+            </div>
+            <div class="field-col">
+              <label>জেলা (District):</label>
+              <input type="text" id="addrDistrict" class="input-sm" placeholder="যেমন: গাজীপুর">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>উপজেলা / সিটি কর্পোরেশন:</label>
+              <input type="text" id="addrUpazila" class="input-sm" placeholder="উপজেলা">
+            </div>
+            <div class="field-col">
+              <label>পৌরসভা / ইউনিয়ন পরিষদ:</label>
+              <input type="text" id="addrUnion" class="input-sm" placeholder="ইউনিয়ন পরিষদ">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>ওয়ার্ড নম্বর:</label>
+              <input type="text" id="addrWard" class="input-sm" placeholder="যেমন: ০২ বা 2">
+            </div>
+            <div class="field-col">
+              <label>পোস্ট কোড:</label>
+              <input type="text" id="addrPostalCode" class="input-sm" placeholder="যেমন: 1750">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>ডাকঘর (বাংলা):</label>
+              <input type="text" id="addrPostOfcBn" class="input-sm" placeholder="ডাকঘর বাংলা">
+            </div>
+            <div class="field-col">
+              <label>Post Office (English):</label>
+              <input type="text" id="addrPostOfcEn" class="input-sm" placeholder="Post Office English">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>গ্রাম/পাড়া (বাংলা):</label>
+              <input type="text" id="addrVillageBn" class="input-sm" placeholder="গ্রাম বাংলা">
+            </div>
+            <div class="field-col">
+              <label>Village/Area (English):</label>
+              <input type="text" id="addrVillageEn" class="input-sm" placeholder="Village English">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>বাসা ও সড়ক (বাংলা):</label>
+              <input type="text" id="addrHouseRoadBn" class="input-sm" placeholder="বাসা ও সড়ক">
+            </div>
+            <div class="field-col">
+              <label>House & Road (English):</label>
+              <input type="text" id="addrHouseRoadEn" class="input-sm" placeholder="House and Road">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Applicant / OTP Contact -->
+      <div class="accordion-item" id="contactAccordion">
+        <div class="accordion-header">
+          <span class="acc-title">📱 আবেদনকারী ও মোবাইল নম্বর (OTP)</span>
+          <span class="acc-toggle">▶</span>
+        </div>
+        <div class="accordion-body" style="display: none;">
+          <div class="field-row">
+            <div class="field-col">
+              <label>সম্পর্ক (Relation):</label>
+              <select id="applicantRelation" class="input-sm">
+                <option value="FATHER">পিতা (Father)</option>
+                <option value="MOTHER">মাতা (Mother)</option>
+                <option value="SELF">নিজ (Self)</option>
+                <option value="GUARDIAN">আইনগত অভিভাবক (Guardian)</option>
+              </select>
+            </div>
+            <div class="field-col">
+              <label>মোবাইল নম্বর (SMS OTP যাবে):</label>
+              <input type="text" id="applicantPhone" class="input-sm" placeholder="01xxxxxxxxx">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Correction Items Table (if in Correction Mode) -->
+      <div id="correctionItemsBlock" class="form-block" style="display: none;">
+        <h3 class="block-title">✏️ সংশোধনের বিষয় ও তালিকা (Corrections to Apply)</h3>
+        <div id="correctionList" class="correction-list"></div>
+      </div>
+
+      <!-- Master Autofill Actions -->
+      <div class="autofill-section">
+        <button id="autofillAllBtn" class="btn btn-primary btn-lg">
+          <span class="btn-icon">⚡</span>
+          <span class="btn-text">BDRIS ফর্মে অটোফিল করুন (Autofill Active Step)</span>
+        </button>
+
+        <div class="step-buttons-grid">
+          <button id="fillOfficeBtn" class="btn-sub-step" title="ধাপ ১: অফিস ও ঠিকানা নির্বাচন">
+            ১. অফিস/ঠিকানা
+          </button>
+          <button id="fillPersonBtn" class="btn-sub-step" title="ধাপ ২: ব্যক্তির নাম, জন্ম তারিখ ও জন্মস্থান">
+            ২. ব্যক্তির তথ্য
+          </button>
+          <button id="fillParentsBtn" class="btn-sub-step" title="ধাপ ৩: পিতা ও মাতার নাম, NID">
+            ৩. পিতা-মাতা
+          </button>
+          <button id="fillContactBtn" class="btn-sub-step" title="ধাপ ৪/৫: আবেদনকারী ও ফোন">
+            ৪. যোগাযোগ (OTP)
+          </button>
+        </div>
+
+        <div class="notice-box">
+          <span class="notice-icon">ℹ️</span>
+          <span>
+            BDRIS এর নিরাপত্তা নিয়মানুযায়ী SMS OTP এবং চূড়ান্ত সাবমিট বোতাম অপারেটর নিজে যাচাই করে চাপুন।
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State Guide -->
+    <div id="emptyGuide" class="empty-guide">
+      <div class="guide-item">
+        <span class="guide-num">১</span>
+        <p>কাস্টমারের NID, EPI টিকা কার্ড বা পুরনো সনদের ছবি ড্রপ করুন।</p>
+      </div>
+      <div class="guide-item">
+        <span class="guide-num">২</span>
+        <p>ছবিগুলো স্বয়ংক্রিয়ভাবে < 100KB সাইজে অপ্টিমাইজ হয়ে যাবে।</p>
+      </div>
+      <div class="guide-item">
+        <span class="guide-num">৩</span>
+        <p><strong>'এআই দিয়ে তথ্য বের করুন'</strong> চাপলে বাংলা ও ইংরেজি নির্ভুলভাবে এক্সট্রাক্ট হবে।</p>
+      </div>
+      <div class="guide-item">
+        <span class="guide-num">৪</span>
+        <p><strong>'BDRIS ফর্মে অটোফিল করুন'</strong> বাটনে এক ক্লিকে ফর্ম পূরণ করুন!</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="image-compressor.js"></script>
+  <script src="gemini-client.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
