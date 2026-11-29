@@ -91,7 +91,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Action Buttons & Real-World UI Elements
   const autofillAllBtn = document.getElementById('autofillAllBtn');
-  const fillOfficeBtn = document.getElementById('fillOfficeBtn');
   const fillPersonBtn = document.getElementById('fillPersonBtn');
   const fillParentsBtn = document.getElementById('fillParentsBtn');
   const fillAddressBtn = document.getElementById('fillAddressBtn');
@@ -906,7 +905,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   autofillAllBtn.addEventListener('click', () => sendAutofillCommand('all'));
-  fillOfficeBtn.addEventListener('click', () => sendAutofillCommand('office'));
   fillPersonBtn.addEventListener('click', () => sendAutofillCommand('person'));
   fillParentsBtn.addEventListener('click', () => sendAutofillCommand('parents'));
   if (fillAddressBtn) {
