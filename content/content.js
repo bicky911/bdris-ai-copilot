@@ -109,24 +109,52 @@
       throw new Error('এই পেজে কোনো সক্রিয় ফাইল আপলোড ফিল্ড পাওয়া যায়নি। অনুগ্রহ করে ডকুমেন্ট আপলোড ধাপে যান।');
     }
 
-    let attachedCount = 0;
-    for (let i = 0; i < Math.min(allFileInputs.length, files.length); i++) {
-      const input = allFileInputs[i];
-      const f = files[i];
-      const resp = await fetch(f.dataUrl);
-      const blob = await resp.blob();
-      const fileObj = new File([blob], f.name || `document_${i + 1}.jpg`, {
-        type: blob.type || 'image/jpeg',
-        lastModified: Date.now()
-      });
+    // Avoid adding duplicate rows if the same filename is already queued in the upload table
+    const pageUploadText = (document.querySelector('fieldset.active, form')?.innerText || '');
+    const filesToAttach = files.filter((f) => !f.name || !pageUploadText.includes(f.name));
+    if (filesToAttach.length === 0) {
+      return 'ছবিগুলো ইতিমধ্যেই BDRIS আপলোড তালিকায় যুক্ত আছে।';
+    }
 
+    let attachedCount = 0;
+    const firstInput = allFileInputs[0];
+
+    if (firstInput.multiple || allFileInputs.length === 1) {
       const dt = new DataTransfer();
-      dt.items.add(fileObj);
-      input.files = dt.files;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      highlightElement(input);
-      attachedCount++;
+      for (let i = 0; i < filesToAttach.length; i++) {
+        const f = filesToAttach[i];
+        const resp = await fetch(f.dataUrl);
+        const blob = await resp.blob();
+        const fileObj = new File([blob], f.name || `document_${i + 1}.jpg`, {
+          type: blob.type || 'image/jpeg',
+          lastModified: Date.now()
+        });
+        dt.items.add(fileObj);
+        attachedCount++;
+      }
+      firstInput.files = dt.files;
+      firstInput.dispatchEvent(new Event('input', { bubbles: true }));
+      firstInput.dispatchEvent(new Event('change', { bubbles: true }));
+      highlightElement(firstInput);
+    } else {
+      for (let i = 0; i < Math.min(allFileInputs.length, filesToAttach.length); i++) {
+        const input = allFileInputs[i];
+        const f = filesToAttach[i];
+        const resp = await fetch(f.dataUrl);
+        const blob = await resp.blob();
+        const fileObj = new File([blob], f.name || `document_${i + 1}.jpg`, {
+          type: blob.type || 'image/jpeg',
+          lastModified: Date.now()
+        });
+
+        const dt = new DataTransfer();
+        dt.items.add(fileObj);
+        input.files = dt.files;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        highlightElement(input);
+        attachedCount++;
+      }
     }
 
     return `${attachedCount}টি ডকুমেন্ট সফলভাবে BDRIS ফর্মে সংযুক্ত হয়েছে!`;
@@ -405,6 +433,15 @@
 
     if (app.phone) {
       setInputValue('#applicantPhone, #mobile, input[name*="mobile"], input[name*="Phone"]', app.phone);
+    }
+
+    // Automatically attach uploaded document photos if present on Step 5
+    if (Array.isArray(data.files) && data.files.length > 0) {
+      try {
+        await attachFilesToBdris(data.files);
+      } catch (e) {
+        console.log('[BDRIS AI Co-Pilot] Auto-attach skipped:', e.message);
+      }
     }
 
     return true;

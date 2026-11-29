@@ -888,10 +888,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
 
+      const filesToAttach = (section === 'all' || section === 'contact')
+        ? uploadedFiles.map((f) => ({ name: f.name, dataUrl: f.dataUrl }))
+        : [];
       chrome.tabs.sendMessage(tabs[0].id, {
         action: 'AUTOFILL_BDRIS',
         section: section,
-        payload: payload
+        payload: { ...payload, files: filesToAttach }
       }, (res) => {
         if (chrome.runtime.lastError) {
           alert(`অটোফিল ত্রুটি: ${chrome.runtime.lastError.message}\nঅনুগ্রহ করে নিশ্চিত করুন যে আপনি bdris.gov.bd পেজে আছেন এবং পেজটি রিফ্রেশ করুন।`);
