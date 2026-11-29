@@ -526,8 +526,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       addrPostOfcEn.value = addr.postOfficeEn || '';
       addrVillageBn.value = addr.villageBn || '';
       addrVillageEn.value = addr.villageEn || '';
-      addrHouseRoadBn.value = addr.houseRoadBn || '';
-      addrHouseRoadEn.value = addr.houseRoadEn || '';
+      // House & Road fields are intentionally left blank (user preference)
+      addrHouseRoadBn.value = '';
+      addrHouseRoadEn.value = '';
     }
 
     // Contact

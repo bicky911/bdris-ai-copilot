@@ -273,6 +273,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
      * birthPlaceAddress.upazila = "[District] সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন", NOT rural sadar upazila).
      * birthPlaceAddress.union = "[District] সিটি কর্পোরেশন".
      * If Neelkantha (নীলকণ্ঠ) in Rangpur, ward = "19", postOffice = "রংপুর - ৫৪০০", villageEn = "Nilkontho".
+     * If Dhap (ধাপ) in Rangpur, ward = "16", postOffice = "রংপুর - ৫৪০০", villageEn = "Dhap Bhotti" (or the sub-area name in English without Bengali digits).
 
 Return strictly valid JSON matching this schema:
 {
@@ -309,9 +310,7 @@ Return strictly valid JSON matching this schema:
     "postOfficeEn": "Post Office (English)",
     "postalCode": "পোস্ট কোড",
     "villageBn": "গ্রাম / পাড়া (বাংলা)",
-    "villageEn": "Village / Area (English)",
-    "houseRoadBn": "বাসা ও সড়ক (বাংলা)",
-    "houseRoadEn": "House & Road (English)"
+    "villageEn": "Village / Area (English — UPPERCASE, NO Bengali digits)",
   },
   "applicant": {
     "relation": "নিজ",

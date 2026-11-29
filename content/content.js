@@ -39,6 +39,28 @@
     'নেত্রকোনা': 'ময়মনসিংহ বিভাগ', 'শেরপুর': 'ময়মনসিংহ বিভাগ'
   };
 
+  const BN_TO_EN_DIGITS = { '০':'0', '১':'1', '২':'2', '৩':'3', '৪':'4', '৫':'5', '৬':'6', '৭':'7', '৮':'8', '৯':'9' };
+  const EN_TO_BN_DIGITS = { '0':'০', '1':'১', '2':'২', '3':'৩', '4':'৪', '5':'৫', '6':'৬', '7':'৭', '8':'৮', '9':'৯' };
+
+  function toEnglishDigits(str) {
+    if (!str) return '';
+    return String(str).replace(/[০-৯]/g, d => BN_TO_EN_DIGITS[d] || d);
+  }
+
+  function toBanglaDigits(str) {
+    if (!str) return '';
+    return String(str).replace(/[0-9]/g, d => EN_TO_BN_DIGITS[d] || d);
+  }
+
+  function toCleanEnglishText(str) {
+    if (!str) return '';
+    return toEnglishDigits(str)
+      .replace(/[\u0980-\u09FF]/g, '')
+      .replace(/[^A-Za-z0-9\s\-,./]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   // Message listener for Side Panel commands
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'PING') {
@@ -200,19 +222,27 @@
     }
 
     // Birthplace Address Text Inputs (with postal code)
-    let poBn = addr.postOfcBn || '';
-    let poEn = addr.postOfcEn || '';
-    if (addr.postalCode) {
-      if (!poBn.includes(addr.postalCode)) poBn = `${poBn} - ${addr.postalCode}`.trim().replace(/^-\s*/, '');
-      if (!poEn.includes(addr.postalCode)) poEn = `${poEn} - ${addr.postalCode}`.trim().replace(/^-\s*/, '');
+    let postalEn = toEnglishDigits(addr.postalCode || '').replace(/[^0-9]/g, '');
+    let postalBn = toBanglaDigits(addr.postalCode || '').replace(/[^০-৯]/g, '');
+
+    let poBn = (addr.postOfcBn || '').trim();
+    let poEn = toCleanEnglishText(addr.postOfcEn || '');
+    if (postalBn && !poBn.includes(postalBn)) {
+      poBn = `${poBn} - ${postalBn}`.trim().replace(/^-\s*/, '');
     }
+    if (postalEn && !poEn.includes(postalEn)) {
+      poEn = `${poEn} - ${postalEn}`.trim().replace(/^-\s*/, '');
+    }
+    poEn = toCleanEnglishText(poEn).toUpperCase();
 
     setInputValue('#birthPlacePostOfc', poBn);
     setInputValue('#birthPlacePostOfcEn', poEn);
-    setInputValue('#birthPlaceVilAreaTownBn', addr.villageBn);
-    setInputValue('#birthPlaceVilAreaTownEn', addr.villageEn);
-    setInputValue('#birthPlaceHouseRoadBn', addr.houseRoadBn);
-    setInputValue('#birthPlaceHouseRoadEn', addr.houseRoadEn);
+    setInputValue('#birthPlaceVilAreaTownBn', addr.villageBn || '');
+    setInputValue('#birthPlaceVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+
+    // User Instruction: Never fill "বাসা ও সড়ক (নাম, নম্বর)" - keep blank
+    setInputValue('#birthPlaceHouseRoadBn', '');
+    setInputValue('#birthPlaceHouseRoadEn', '');
 
     return true;
   }
@@ -253,12 +283,21 @@
       if (addr.division || addr.district || addr.upazila) {
         await fillCascadingGeoLocation('permAddr', addr);
       }
-      setInputValue('#permAddrPostOfc', addr.postOfcBn);
-      setInputValue('#permAddrPostOfcEn', addr.postOfcEn);
-      setInputValue('#permAddrVilAreaTownBn', addr.villageBn);
-      setInputValue('#permAddrVilAreaTownEn', addr.villageEn);
-      setInputValue('#permAddrHouseRoadBn', addr.houseRoadBn);
-      setInputValue('#permAddrHouseRoadEn', addr.houseRoadEn);
+      let postalEn = toEnglishDigits(addr.postalCode || '').replace(/[^0-9]/g, '');
+      let postalBn = toBanglaDigits(addr.postalCode || '').replace(/[^০-৯]/g, '');
+
+      let poBn = (addr.postOfcBn || '').trim();
+      let poEn = toCleanEnglishText(addr.postOfcEn || '');
+      if (postalBn && !poBn.includes(postalBn)) poBn = `${poBn} - ${postalBn}`.trim().replace(/^-\s*/, '');
+      if (postalEn && !poEn.includes(postalEn)) poEn = `${poEn} - ${postalEn}`.trim().replace(/^-\s*/, '');
+      poEn = toCleanEnglishText(poEn).toUpperCase();
+
+      setInputValue('#permAddrPostOfc', poBn);
+      setInputValue('#permAddrPostOfcEn', poEn);
+      setInputValue('#permAddrVilAreaTownBn', addr.villageBn || '');
+      setInputValue('#permAddrVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+      setInputValue('#permAddrHouseRoadBn', '');
+      setInputValue('#permAddrHouseRoadEn', '');
     }
 
     // Check "Copy Permanent Address to Present Address" checkbox
@@ -271,12 +310,12 @@
       if (addr.division || addr.district || addr.upazila) {
         await fillCascadingGeoLocation('prsntAddr', addr);
       }
-      setInputValue('#prsntAddrPostOfc', addr.postOfcBn);
-      setInputValue('#prsntAddrPostOfcEn', addr.postOfcEn);
-      setInputValue('#prsntAddrVilAreaTownBn', addr.villageBn);
-      setInputValue('#prsntAddrVilAreaTownEn', addr.villageEn);
-      setInputValue('#prsntAddrHouseRoadBn', addr.houseRoadBn);
-      setInputValue('#prsntAddrHouseRoadEn', addr.houseRoadEn);
+      setInputValue('#prsntAddrPostOfc', addr.postOfcBn || '');
+      setInputValue('#prsntAddrPostOfcEn', toCleanEnglishText(addr.postOfcEn || '').toUpperCase());
+      setInputValue('#prsntAddrVilAreaTownBn', addr.villageBn || '');
+      setInputValue('#prsntAddrVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+      setInputValue('#prsntAddrHouseRoadBn', '');
+      setInputValue('#prsntAddrHouseRoadEn', '');
     }
 
     return true;
@@ -536,10 +575,14 @@
     if (!wardQuery && fullAddrContext.includes('নীলকণ্ঠ')) {
       wardQuery = '19'; // Neelkantha in Rangpur City Corp is Ward 19
     }
+    if (!wardQuery && (fullAddrContext.includes('ধাপ') || fullAddrContext.toLowerCase().includes('dhap'))) {
+      wardQuery = '16'; // Dhap area in Rangpur City Corp is Ward 16
+    }
     if (wardQuery) {
       const wardSel = document.querySelector(`#${prefix}WardInPaurasavaOrUnion, [name="${prefix}WardInPaurasavaOrUnion"]`);
       if (wardSel && wardSel.offsetParent !== null) {
-        selectOptionByPartialText(wardSel, wardQuery);
+        // Use strict numeric match for ward numbers to avoid '1' matching '16', '11' etc.
+        selectOptionByExactOrPartialText(wardSel, toEnglishDigits(String(wardQuery)));
         triggerPageChange(wardSel.id || `${prefix}WardInPaurasavaOrUnion`, wardSel.value);
       }
     }
@@ -683,6 +726,66 @@
     }
 
     // 2. Substring match (skipping empty / placeholder options)
+    for (let i = 0; i < el.options.length; i++) {
+      if (el.options[i].value === '' || el.options[i].value === '-1') continue;
+      const optText = el.options[i].text.replace(/[^\u0980-\u09FFa-zA-Z0-9]/g, '').toLowerCase();
+      if (optText && (optText.includes(cleanQuery) || cleanQuery.includes(optText))) {
+        el.selectedIndex = i;
+        el.value = el.options[i].value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        highlightElement(el);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Stricter version for ward numbers: pure-numeric queries only do exact match, no substring
+  function selectOptionByExactOrPartialText(selectorOrEl, query) {
+    if (!query) return false;
+    const el = typeof selectorOrEl === 'string' ? document.querySelector(selectorOrEl) : selectorOrEl;
+    if (!el || !el.options) return false;
+
+    const cleanQuery = query.replace(/[^\u0980-\u09FFa-zA-Z0-9]/g, '').toLowerCase();
+    if (!cleanQuery) return false;
+    const isNumeric = /^\d+$/.test(cleanQuery);
+
+    // 1. Exact match ignoring punctuation (always try first)
+    for (let i = 0; i < el.options.length; i++) {
+      if (el.options[i].value === '' || el.options[i].value === '-1') continue;
+      const optText = el.options[i].text.replace(/[^\u0980-\u09FFa-zA-Z0-9]/g, '').toLowerCase();
+      if (optText === cleanQuery) {
+        el.selectedIndex = i;
+        el.value = el.options[i].value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        highlightElement(el);
+        return true;
+      }
+    }
+
+    // 2. For numeric queries: also try option whose text ends with the number (e.g. "ওয়ার্ড-16" → "16")
+    if (isNumeric) {
+      for (let i = 0; i < el.options.length; i++) {
+        if (el.options[i].value === '' || el.options[i].value === '-1') continue;
+        const rawText = el.options[i].text.trim();
+        // Extract trailing digits from option text
+        const trailingNum = rawText.match(/(\d+)\s*$/);
+        if (trailingNum && trailingNum[1] === cleanQuery) {
+          el.selectedIndex = i;
+          el.value = el.options[i].value;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          highlightElement(el);
+          return true;
+        }
+      }
+      // For pure numeric, do NOT fall through to substring (avoids "1" matching "11","16" etc.)
+      return false;
+    }
+
+    // 3. Non-numeric: substring match as fallback
     for (let i = 0; i < el.options.length; i++) {
       if (el.options[i].value === '' || el.options[i].value === '-1') continue;
       const optText = el.options[i].text.replace(/[^\u0980-\u09FFa-zA-Z0-9]/g, '').toLowerCase();
