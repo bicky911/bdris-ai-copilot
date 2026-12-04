@@ -33,7 +33,7 @@
 4. উপরে বাম দিকে প্রদর্শিত **"Load unpacked"** (লোড আনপ্যাকড) বোতামে ক্লিক করুন।
 5. ফাইল ম্যানেজার থেকে নিচের ফোল্ডারটি সিলেক্ট করুন:
    ```text
-   /home/bicky_local/.gemini/antigravity/scratch/bdris-ai-copilot
+   the downloaded `bdris-ai-copilot` project folder
    ```
 6. ব্যাস! এক্সটেনশনটি ইনস্টল হয়ে যাবে এবং ব্রাউজার টুলবারে **BDRIS AI Co-Pilot** আইকন দেখতে পাবেন।
 
