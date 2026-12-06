@@ -68,12 +68,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const fatherNameBn = document.getElementById('fatherNameBn');
   const fatherNameEn = document.getElementById('fatherNameEn');
-  const fatherNid = document.getElementById('fatherNid');
   const fatherBrn = document.getElementById('fatherBrn');
 
   const motherNameBn = document.getElementById('motherNameBn');
   const motherNameEn = document.getElementById('motherNameEn');
-  const motherNid = document.getElementById('motherNid');
   const motherBrn = document.getElementById('motherBrn');
 
   const addrDivision = document.getElementById('addrDivision');
@@ -88,6 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const addrVillageEn = document.getElementById('addrVillageEn');
 
   const applicantRelation = document.getElementById('applicantRelation');
+  const applicantNid = document.getElementById('applicantNid');
   const applicantPhone = document.getElementById('applicantPhone');
 
   // Action Buttons & Real-World UI Elements
@@ -711,7 +710,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (d.father) {
       fatherNameBn.value = d.father.nameBn || '';
       fatherNameEn.value = (d.father.nameEn || '').replace(/\./g, ' ').trim();
-      fatherNid.value = d.father.nid || '';
       fatherBrn.value = d.father.brn || '';
     }
 
@@ -719,7 +717,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (d.mother) {
       motherNameBn.value = d.mother.nameBn || '';
       motherNameEn.value = (d.mother.nameEn || '').replace(/\./g, ' ').trim();
-      motherNid.value = d.mother.nid || '';
       motherBrn.value = d.mother.brn || '';
     }
 
@@ -747,6 +744,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (r.includes('নিজ') || r.includes('SELF')) applicantRelation.value = 'SELF';
         else applicantRelation.value = 'GUARDIAN';
       }
+      if (d.applicant.nid) applicantNid.value = d.applicant.nid;
       if (d.applicant.mobile) applicantPhone.value = d.applicant.mobile;
     }
 
@@ -906,13 +904,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       father: {
         nameBn: fatherNameBn.value.trim(),
         nameEn: fatherNameEn.value.trim().toUpperCase(),
-        nid: fatherNid.value.trim(),
         brn: fatherBrn.value.trim()
       },
       mother: {
         nameBn: motherNameBn.value.trim(),
         nameEn: motherNameEn.value.trim().toUpperCase(),
-        nid: motherNid.value.trim(),
         brn: motherBrn.value.trim()
       },
       address: {
@@ -930,6 +926,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         houseRoadEn: ''
       },
       applicant: {
+        nid: applicantNid.value.trim(),
         relation: applicantRelation.value,
         phone: applicantPhone.value.trim()
       },
@@ -1046,9 +1043,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (digits && digits.length !== 17) warnings.push(`${label} BRN (${digits.length} ডিজিট) — ১৭ ডিজিট হওয়া উচিত`);
     };
 
-    checkNid(payload.father?.nid, 'পিতার');
     checkBrn(payload.father?.brn, 'পিতার');
-    checkNid(payload.mother?.nid, 'মাতার');
     checkBrn(payload.mother?.brn, 'মাতার');
 
     const phone = normalizeDigits(payload.applicant?.phone);
@@ -1193,10 +1188,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const brn = digitsOnly(payload.search.brn17);
       if (brn && brn.length !== 17) warnings.push(`সংশোধনের BRN ১৭ ডিজিটের নয় (${brn.length} ডিজিট)`);
     }
-    const fNid = digitsOnly(payload.father?.nid);
-    if (fNid && ![10, 13, 17].includes(fNid.length)) warnings.push(`পিতার NID ${fNid.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
-    const mNid = digitsOnly(payload.mother?.nid);
-    if (mNid && ![10, 13, 17].includes(mNid.length)) warnings.push(`মাতার NID ${mNid.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
+    const applicantNidDigits = digitsOnly(payload.applicant?.nid);
+    if (applicantNidDigits && ![10, 13, 17].includes(applicantNidDigits.length)) warnings.push(`আবেদনকারীর NID ${applicantNidDigits.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
     const mob = digitsOnly(payload.applicant?.phone);
     if (mob && !/^01\d{9}$/.test(mob)) warnings.push(`মোবাইল নম্বর (${mob}) ১১ ডিজিটের 01... ফরম্যাটে নয়`);
     if (hasBengali(payload.person?.firstNameEn) || hasBengali(payload.person?.lastNameEn)) {
