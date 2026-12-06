@@ -303,7 +303,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
      * If Neelkantha (নীলকণ্ঠ) in Rangpur, ward = "19", postOffice = "রংপুর - ৫৪০০", villageEn = "Nilkontho".
      * If Dhap (ধাপ) in Rangpur, ward = "16", postOffice = "রংপুর - ৫৪০০", villageEn = "Dhap Bhotti" (or the sub-area name in English without Bengali digits).
 
-5. WHATSAPP / LOW-QUALITY PHOTO RULES:
+6. WHATSAPP / LOW-QUALITY PHOTO RULES:
    - Photos may be rotated, skewed, cropped, or WhatsApp-compressed. Read carefully regardless of orientation.
    - NEVER guess or fabricate illegible NID/BRN digits — return "" if any digit cannot be read clearly.
    - Do not infer gender or birth order. Return an empty string when the document does not explicitly establish the value.
