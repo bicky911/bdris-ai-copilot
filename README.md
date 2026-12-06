@@ -15,7 +15,7 @@ This is an **operator-assistance tool**, not an official BDRIS integration. Docu
 
 ## Human-controlled checkpoints
 
-The extension deliberately does not solve, read, or bypass CAPTCHA. The CAPTCHA input remains under the operator's control. SMS OTP, navigation to the next official step, review of the completed form, and final submission also remain manual.
+The extension deliberately does not solve, read, or bypass CAPTCHA. The CAPTCHA input remains under the operator's control. SMS OTP, any parent/applicant fields demanded by BDRIS itself, legal declarations, navigation to the next official step, review of the completed form, and final submission also remain under the operator's control.
 
 Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form step. After the operator completes a security checkpoint and reaches the next supported step, the operator can start Guided Autofill again.
 
@@ -36,9 +36,9 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 
 ## Workflow
 
-1. Open the official BDRIS new-application or correction page.
-2. Open the extension side panel and add the relevant document photos.
-3. Extract data with Gemini.
+1. Click the extension icon from any browser tab. The side panel automatically opens or focuses the matching BDRIS application page in a tab; you do not need to navigate to BDRIS first.
+2. Add the document photos you already have. Separate father, mother, or applicant documents are not required by the extension.
+3. Extract available data with Gemini. Parent details, applicant relation/mobile, and birth order are optional; absent values are left blank and do not block extraction or autofill.
 4. Review and correct every field against the original documents. Do not treat model output as verified fact.
 5. Use the ordinary **Autofill Active Step** button, or start **Guided Autofill** for a new application.
 6. Manually operate CAPTCHA and SMS OTP checkpoints, advance the official form, and verify all visible values.
