@@ -177,8 +177,8 @@
           <button type="button" id="roleApplicantBtn" class="btn-role-tab" title="আবেদনকারী যদি নিজের জন্ম নিবন্ধনের জন্য নিজের NID দেন">
             👤 আবেদনকারীর নিজের NID (বড়দের আবেদন)
           </button>
-          <button type="button" id="roleChildBtn" class="btn-role-tab" title="সন্তানের জন্ম নিবন্ধনের জন্য যদি পিতার NID দেন">
-            👶 পিতার NID (সন্তানের নতুন আবেদন)
+          <button type="button" id="roleChildBtn" class="btn-role-tab" title="শিশুর নথি দিয়ে সন্তানের নতুন আবেদন">
+            👶 শিশুর নতুন আবেদন
           </button>
         </div>
       </div>
@@ -260,10 +260,6 @@
           </div>
           <div class="field-row">
             <div class="field-col">
-              <label>পিতার NID নম্বর:</label>
-              <input type="text" id="fatherNid" class="input-sm" placeholder="10/13/17 ডিজিট">
-            </div>
-            <div class="field-col">
               <label>পিতার জন্ম নিবন্ধন নম্বর (BRN):</label>
               <input type="text" id="fatherBrn" class="input-sm" placeholder="১৭ ডিজিট (যদি থাকে)">
             </div>
@@ -282,10 +278,6 @@
             </div>
           </div>
           <div class="field-row">
-            <div class="field-col">
-              <label>মাতার NID নম্বর:</label>
-              <input type="text" id="motherNid" class="input-sm" placeholder="10/13/17 ডিজিট">
-            </div>
             <div class="field-col">
               <label>মাতার জন্ম নিবন্ধন নম্বর (BRN):</label>
               <input type="text" id="motherBrn" class="input-sm" placeholder="১৭ ডিজিট (যদি থাকে)">
@@ -371,6 +363,10 @@
                 <option value="SELF">নিজ (Self)</option>
                 <option value="GUARDIAN">আইনগত অভিভাবক (Guardian)</option>
               </select>
+            </div>
+            <div class="field-col">
+              <label>আবেদনকারীর NID নম্বর (ঐচ্ছিক):</label>
+              <input type="text" id="applicantNid" class="input-sm" placeholder="১০/১৩/১৭ ডিজিট">
             </div>
             <div class="field-col">
               <label>মোবাইল নম্বর (SMS OTP যাবে):</label>
