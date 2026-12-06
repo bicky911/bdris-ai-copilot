@@ -78,6 +78,70 @@
       .trim();
   }
 
+
+  function normalizeRepeatedAreaName(value) {
+    let text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const canonical = (part) => part.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+    const parts = [];
+    for (const part of text.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean)) {
+      if (!parts.length || canonical(parts[parts.length - 1]) !== canonical(part)) parts.push(part);
+    }
+    text = parts.join(', ');
+    let tokens = text.split(/\s+/);
+    while (tokens.length > 1 && tokens.length % 2 === 0) {
+      const half = tokens.length / 2;
+      if (tokens.slice(0, half).map(canonical).join('|') !== tokens.slice(half).map(canonical).join('|')) break;
+      tokens = tokens.slice(0, half);
+    }
+    return tokens.join(' ');
+  }
+
+  function findPersonNidInput() {
+    const step = document.querySelector('#signup-step-2');
+    if (!step) return null;
+
+    const direct = step.querySelector(
+      '#personNid, #personNidNo, #personNidNumber, #nidNo, #nationalIdNo, ' +
+      'input[name="person.nid"], input[name*="personNid" i], input[id*="personNid" i]'
+    );
+    if (direct) return direct;
+
+    const normalizeLabel = (value) => String(value || '').replace(/[\s:*：]/g, '').toLocaleLowerCase();
+    const labels = Array.from(step.querySelectorAll('label, .control-label, .form-label, .col-form-label'));
+    const labelPatterns = ['জাতীয়পরিচয়পত্রনম্বর', 'জাতীয়পরিচয়পত্রনম্বর', 'জাতীয়পরিচয়পত্রনং', 'জাতীয়পরিচয়পত্রনং', 'nidnumber', 'nidno'];
+
+    for (const label of labels) {
+      const labelText = normalizeLabel(label.textContent);
+      if (!labelPatterns.some((pattern) => labelText.includes(pattern))) continue;
+      if (label.htmlFor) {
+        const associated = document.getElementById(label.htmlFor);
+        if (associated && step.contains(associated)) return associated;
+      }
+      let container = label;
+      for (let depth = 0; depth < 4 && container && container !== step; depth++) {
+        const candidate = container.querySelector('input:not([type="hidden"]):not([type="button"]):not([type="submit"])');
+        if (candidate) return candidate;
+        container = container.parentElement;
+      }
+    }
+
+    const named = Array.from(step.querySelectorAll('input:not([type="hidden"])'))
+      .filter((input) => /nid|national.?id/i.test(input.id + ' ' + input.name + ' ' + input.placeholder));
+    return named.length === 1 ? named[0] : null;
+  }
+
+  function clearSelectToPlaceholder(selector) {
+    const select = document.querySelector(selector);
+    if (!select || !select.options) return false;
+    const index = Array.from(select.options).findIndex((option) => option.value === '');
+    if (index < 0) return false;
+    select.selectedIndex = index;
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+
   // Message listener for Side Panel commands
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'PING') {
@@ -434,20 +498,33 @@
       setTimeout(dismissModal, 1200);
     }
 
+    // NID belongs in BDRIS step 2: the Person to be Registered section.
+    if (p.nid) {
+      const nidInput = findPersonNidInput();
+      if (nidInput) setInputValue(nidInput, p.nid);
+      else console.warn('[BDRIS AI Co-Pilot] Person NID field not found by its official label in step 2.');
+    }
+
     // Gender (case-insensitive)
     if (p.gender) {
       selectOption('#gender', p.gender);
     }
 
-    // Do not invent a birth order when the source document does not establish it.
+    // Never carry a guessed/default birth order. Keep the field blank without evidence.
     if (p.birthOrder !== undefined && p.birthOrder !== null && String(p.birthOrder).trim() !== '') {
       selectOption('#thChild', String(p.birthOrder));
+    } else {
+      clearSelectToPlaceholder('#thChild');
     }
 
     // Cascading Location Dropdowns (Birthplace)
     if (addr.division || addr.district || addr.upazila) {
       await fillCascadingGeoLocation('birthPlace', addr);
     }
+
+    // Remove duplicate village/area phrases before populating the address controls.
+    const villageBn = normalizeRepeatedAreaName(addr.villageBn || '');
+    const villageEn = normalizeRepeatedAreaName(addr.villageEn || '');
 
     // Birthplace Address Text Inputs (with postal code)
     let postalEn = toEnglishDigits(addr.postalCode || '').replace(/[^0-9]/g, '');
@@ -465,8 +542,8 @@
 
     setInputValue('#birthPlacePostOfc', poBn);
     setInputValue('#birthPlacePostOfcEn', poEn);
-    setInputValue('#birthPlaceVilAreaTownBn', addr.villageBn || '');
-    setInputValue('#birthPlaceVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+    setInputValue('#birthPlaceVilAreaTownBn', villageBn);
+    setInputValue('#birthPlaceVilAreaTownEn', toCleanEnglishText(villageEn).toUpperCase());
 
     // User Instruction: Never fill "বাসা ও সড়ক (নাম, নম্বর)" - keep blank
     setInputValue('#birthPlaceHouseRoadBn', '', true);
@@ -513,6 +590,8 @@
   // 4. Step 4: Permanent & Present Address (#signup-step-4)
   async function fillAddressStep4(data) {
     const addr = data.address || {};
+    const villageBn = normalizeRepeatedAreaName(addr.villageBn || '');
+    const villageEn = normalizeRepeatedAreaName(addr.villageEn || '');
 
     // Check "Copy Birth Place to Permanent Address" checkbox if present
     const copyBirthPlaceToPerm = document.querySelector('#copyBirthPlaceToPermAddr, input[name="copyBirthPlaceToPermAddr"]');
@@ -535,8 +614,8 @@
 
       setInputValue('#permAddrPostOfc', poBn);
       setInputValue('#permAddrPostOfcEn', poEn);
-      setInputValue('#permAddrVilAreaTownBn', addr.villageBn || '');
-      setInputValue('#permAddrVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+      setInputValue('#permAddrVilAreaTownBn', villageBn);
+      setInputValue('#permAddrVilAreaTownEn', toCleanEnglishText(villageEn).toUpperCase());
       setInputValue('#permAddrHouseRoadBn', '', true);
       setInputValue('#permAddrHouseRoadEn', '', true);
     }
@@ -553,8 +632,8 @@
       }
       setInputValue('#prsntAddrPostOfc', addr.postOfcBn || '');
       setInputValue('#prsntAddrPostOfcEn', toCleanEnglishText(addr.postOfcEn || '').toUpperCase());
-      setInputValue('#prsntAddrVilAreaTownBn', addr.villageBn || '');
-      setInputValue('#prsntAddrVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+      setInputValue('#prsntAddrVilAreaTownBn', villageBn);
+      setInputValue('#prsntAddrVilAreaTownEn', toCleanEnglishText(villageEn).toUpperCase());
       setInputValue('#prsntAddrHouseRoadBn', '', true);
       setInputValue('#prsntAddrHouseRoadEn', '', true);
     }
