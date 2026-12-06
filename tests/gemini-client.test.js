@@ -106,7 +106,7 @@ test('new-registration prompt maps NID to Person to Register and keeps parent NI
   assert.match(prompt, /APPLICANT NID — HIGH PRIORITY EXTRACTION/i);
   assert.match(prompt, /copy it into person\.nid/i);
   assert.match(prompt, /Copy every digit carefully, preserving leading zeroes/i);
-  assert.match(prompt, /Never put it in applicant\\/contact or father\\/mother objects/i);
+  assert.ok(prompt.includes('Never put it in applicant/contact or father/mother objects.'));
   assert.match(prompt, /PARENT NAME ENGLISH FIELD RULES/i);
   assert.match(prompt, /transliterate that Bengali name into Latin-script English/i);
   assert.match(prompt, /Do not leave nameEn blank merely because an English version is not printed/i);
