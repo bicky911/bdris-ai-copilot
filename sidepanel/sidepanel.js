@@ -1173,7 +1173,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function sanitizeDiagnosticText(value) {
     return String(value || '')
       .replace(/AIza[A-Za-z0-9_-]{20,}/g, '[REDACTED API KEY]')
-      .replace(/\b\d{7,17}\b/g, '[REDACTED NUMBER]')
+      .replace(/(?:[0-9০-৯][\s-]*){7,17}/g, '[REDACTED NUMBER]')
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED EMAIL]')
       .replace(/\s+/g, ' ')
       .slice(0, 180);
   }
@@ -1262,6 +1263,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (message?.action === 'GUIDED_AUTOFILL_STATUS' && guidedAutofillStatus) {
       guidedAutofillStatus.textContent = message.message || '';
       guidedAutofillStatus.style.display = 'block';
+      recordDiagnosticEvent('guided_autofill_status', { status: sanitizeDiagnosticText(message.message) });
     }
   });
 
