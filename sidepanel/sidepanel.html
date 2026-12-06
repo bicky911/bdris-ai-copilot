@@ -41,9 +41,17 @@
       <!-- Model Select -->
       <div class="form-group-inline">
         <label for="inlineModelSelect">AI মডেল:</label>
-        <select id="inlineModelSelect" class="input-sm" disabled style="background: #eef2f6; color: #1e293b; font-weight: 600;">
-          <option value="gemini-3.5-flash-lite" selected>Auto Failover (Gemini 3.5 Flash Lite / Gemini 4)</option>
+        <select id="inlineModelSelect" class="input-sm">
+          <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (recommended)</option>
+          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (lower cost)</option>
         </select>
+      </div>
+      <div class="form-group-inline">
+        <label style="display:flex;align-items:flex-start;gap:8px;">
+          <input type="checkbox" id="rememberRecentProfiles" style="margin-top:3px;">
+          <span>এই ডিভাইসে সাম্প্রতিক আবেদন সংরক্ষণ করুন</span>
+        </label>
+        <small style="display:block;color:#64748b;">ডিফল্টভাবে বন্ধ। NID, BRN, নাম ও ঠিকানার মতো ব্যক্তিগত তথ্য local history-তে থাকতে পারে।</small>
       </div>
 
       <!-- Quick Location Preset -->
@@ -387,6 +395,13 @@
           <span class="btn-icon">⚡</span>
           <span class="btn-text">BDRIS ফর্মে অটোফিল করুন (Autofill Active Step)</span>
         </button>
+
+        <div class="guided-autofill-controls">
+          <button id="guidedAutofillBtn" class="btn btn-secondary btn-sm" type="button">⚡ Guided Autofill চালু করুন</button>
+          <button id="stopGuidedAutofillBtn" class="btn btn-secondary btn-sm" type="button">বন্ধ করুন</button>
+          <div id="guidedAutofillStatus" class="ai-status-text" aria-live="polite"></div>
+          <small>একবার চালু করলে প্রতিটি পরবর্তী ধাপ নিজে থেকে পূরণ হবে। ধাপ এগোনো, CAPTCHA, OTP ও চূড়ান্ত সাবমিট আপনার নিয়ন্ত্রণে থাকবে।</small>
+        </div>
 
         <div class="step-buttons-grid">
           <button id="fillPersonBtn" class="btn-sub-step" title="ব্যক্তির নাম, জন্ম তারিখ ও জন্মস্থান">

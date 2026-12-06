@@ -1,32 +1,57 @@
 # BDRIS AI Co-Pilot (জন্ম নিবন্ধন সহকারী)
 
-এই Chrome extension-টি BDRIS-এর নতুন জন্ম নিবন্ধন ও সংশোধনের ফর্ম পূরণে সহায়তা করে। NID, EPI টিকা কার্ড, হাসপাতালের কাগজ বা পুরোনো সনদের ছবি থেকে Gemini API ব্যবহার করে তথ্য বের করে ফর্মে বসাতে সাহায্য করে। OCR ভুল করতে পারে, তাই ফর্মে দেওয়ার আগে তথ্যগুলো অপারেটরকে যাচাই করতে হবে। OTP ও চূড়ান্ত সাবমিট অপারেটর নিজেই করবেন।
+BDRIS AI Co-Pilot is a Chrome Manifest V3 extension that helps an operator prepare new birth-registration and correction forms using applicant-provided documents. It extracts candidate information with Google Gemini, gives the operator a review/edit step, and fills the visible BDRIS form fields.
 
-## কী কী আছে
+This is an **operator-assistance tool**, not an official BDRIS integration. Document extraction can be wrong. Always compare the extracted values against the source documents and the live BDRIS form before continuing.
 
-- নথির ছবি থেকে নাম, জন্মতারিখ, লিঙ্গ, বাবা-মায়ের তথ্য ও ঠিকানা পড়ার সুবিধা।
-- ফর্মে দেওয়ার আগে ছবির আকার কমানোর সুবিধা।
-- নিয়মিত ব্যবহৃত অফিস বা এলাকার তথ্য সংরক্ষণ করে ফর্মে ব্যবহার করা।
-- নতুন নিবন্ধন (`/br/application`) এবং সংশোধন (`/br/correction`) ফর্মে সহায়তা।
-- তথ্য যাচাই, SMS OTP দেওয়া এবং চূড়ান্ত সাবমিট—সবই অপারেটরের হাতে থাকে।
+## Features
 
-## ইনস্টল
+- Extract candidate names, dates, parent details, registration numbers and address details from NID, birth certificates, EPI cards and supporting documents.
+- Compress document photos before upload and reject files that remain above the configured size limit.
+- Reuse a saved geographic preset for frequently used office locations.
+- Fill the current step of a new registration or correction form.
+- **Guided Autofill** for new registrations: after the operator starts it, the extension detects the known registration steps and fills each step as it becomes active. The operator still advances the official form manually.
+- Correction search assistance: fills BRN and date of birth, focuses and highlights the CAPTCHA answer field, and lets the operator press Enter to trigger search.
 
-1. Chrome, Brave বা Edge-এ `chrome://extensions/` খুলুন।
-2. **Developer mode** চালু করুন।
-3. **Load unpacked** নির্বাচন করে এই repository-র `manifest.json` থাকা ফোল্ডারটি খুলুন।
+## Human-controlled checkpoints
 
-## প্রথমবারের সেটআপ
+The extension deliberately does not solve, read, or bypass CAPTCHA. The CAPTCHA input remains under the operator's control. SMS OTP, navigation to the next official step, review of the completed form, and final submission also remain manual.
 
-1. Extension-এর Settings খুলুন।
-2. [Google AI Studio](https://aistudio.google.com/app/apikey) থেকে Gemini API key তৈরি করে সেটিংসে দিন।
-3. চাইলে নিয়মিত ব্যবহৃত এলাকার তথ্য সংরক্ষণ করুন।
+Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form step. After the operator completes a security checkpoint and reaches the next supported step, the operator can start Guided Autofill again.
 
-## ব্যবহার
+## Privacy and API use
 
-1. BDRIS-এর [নতুন আবেদন](https://bdris.gov.bd/br/application) বা সংশোধনের পেজ খুলুন।
-2. Extension-এর popup বা side panel খুলে প্রয়োজনীয় নথির ছবি দিন।
-3. Gemini দিয়ে তথ্য বের করুন এবং প্রতিটি ঘর মিলিয়ে দেখুন।
-4. যাচাই করা তথ্য ফর্মে বসান। OTP এবং চূড়ান্ত সাবমিট নিজে সম্পন্ন করুন।
+- Document images are sent to the Google Gemini API using the API key configured by the operator. Do not upload documents unless you are authorized to process them.
+- The API key is stored in Chrome's local extension storage. Do not use this extension on a shared or untrusted browser profile.
+- Recent applicant profiles are **not saved by default**. Enabling the history option stores personal data locally in Chrome storage on that browser profile. Clear the history after use, especially on shared devices.
+- Location presets and settings are also stored locally.
 
-BDRIS-এর ফর্ম বা প্রক্রিয়া বদলালে extension-টি হালনাগাদ করার প্রয়োজন হতে পারে।
+## Setup
+
+1. Open `chrome://extensions/` in Chrome, Brave or Edge.
+2. Enable **Developer mode**.
+3. Choose **Load unpacked** and select the folder containing `manifest.json`.
+4. Open the extension's Settings and add a Google Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+5. Select a model. The default is `gemini-3.8-flash`; `gemini-3.5-flash-lite` is available as a lower-cost alternative/fallback.
+
+## Workflow
+
+1. Open the official BDRIS new-application or correction page.
+2. Open the extension side panel and add the relevant document photos.
+3. Extract data with Gemini.
+4. Review and correct every field against the original documents. Do not treat model output as verified fact.
+5. Use the ordinary **Autofill Active Step** button, or start **Guided Autofill** for a new application.
+6. Manually operate CAPTCHA and SMS OTP checkpoints, advance the official form, and verify all visible values.
+7. Complete the official submission yourself.
+
+## Development checks
+
+Run:
+
+```bash
+npm test
+```
+
+The tests exercise Gemini model selection, supported fallback behavior, API-key header handling and request parsing. CI also runs JavaScript syntax checks. They do not replace end-to-end testing against the live BDRIS website.
+
+BDRIS may change its forms, IDs, dropdown options or validation behavior. Re-test the extension whenever the portal changes.

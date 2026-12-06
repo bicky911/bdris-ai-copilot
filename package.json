@@ -1,0 +1,12 @@
+{
+  "name": "bdris-ai-copilot",
+  "private": true,
+  "version": "1.2.0",
+  "description": "Operator-assistance Chrome extension for BDRIS form preparation",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

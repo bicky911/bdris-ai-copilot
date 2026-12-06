@@ -1,21 +1,25 @@
 /**
  * BDRIS AI Co-Pilot - Gemini Vision Extraction Engine
- * Exclusively pinned to Gemini 3.8 Flash (gemini-3.8-flash) as requested.
+ * Uses a selectable supported model with a single explicit fallback.
  * Optimized for Bangladesh National ID (NID), EPI Card, and BDRIS Forms.
  */
 
 class GeminiClient {
-  constructor(apiKey, modelName = 'gemini-3.5-flash-lite') {
-    this.apiKey = apiKey;
-    this.modelName = 'gemini-3.5-flash-lite';
+  static DEFAULT_MODEL = 'gemini-3.8-flash';
+  static FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+  constructor(apiKey, modelName = GeminiClient.DEFAULT_MODEL) {
+    this.apiKey = String(apiKey || '').trim();
+    this.modelName = this.normalizeModelName(modelName);
   }
 
-  normalizeModelName(m) {
-    const clean = (m || '').replace(/^models\//, '').trim();
-    if (!clean || clean.includes('1.5') || clean.includes('2.0') || clean.includes('2.5') || clean.includes('3.8')) {
-      return 'gemini-3.5-flash-lite';
-    }
-    return clean;
+  normalizeModelName(model) {
+    const clean = String(model || '').replace(/^models\//, '').trim();
+    const supported = new Set([
+      GeminiClient.DEFAULT_MODEL,
+      GeminiClient.FALLBACK_MODEL
+    ]);
+    return supported.has(clean) ? clean : GeminiClient.DEFAULT_MODEL;
   }
 
   async extractDocuments(imagesBase64, mode = 'new', locationPreset = null, onStatus = null) {
@@ -51,12 +55,12 @@ class GeminiClient {
       }
     };
 
-    // Active high-throughput multimodal models (zero queue, ultra-fast 2-4s response)
+    // Selected stable model first, followed by one supported fallback.
     const activeModels = [
-      'gemini-3.5-flash-lite',
-      'gemini-4-hydrogen',
-      'gemini-4-neon',
-      'gemini-3.1-flash-lite'
+      this.modelName,
+      ...(this.modelName === GeminiClient.DEFAULT_MODEL
+        ? [GeminiClient.FALLBACK_MODEL]
+        : [GeminiClient.DEFAULT_MODEL])
     ];
 
     let lastError = null;
@@ -69,15 +73,21 @@ class GeminiClient {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 18000); // 18s per model
 
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.apiKey}`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
-
-        clearTimeout(timeoutId);
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        let response;
+        try {
+          response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': this.apiKey
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+        } finally {
+          clearTimeout(timeoutId);
+        }
 
         if (response.ok) {
           successfulData = await response.json();
@@ -95,6 +105,9 @@ class GeminiClient {
           } catch (e) {}
           lastError = new Error(msg);
           console.log(`[BDRIS AI Co-Pilot] Model ${model} status:`, msg);
+          if (![404, 429, 500, 502, 503, 504].includes(response.status)) {
+            break;
+          }
         }
       } catch (networkErr) {
         if (networkErr.name === 'AbortError') {
@@ -115,9 +128,17 @@ class GeminiClient {
 
     if (onStatus) onStatus('বাংলা ও ইংরেজি ফর্ম ডেটা সাজানো হচ্ছে...');
 
-    const candidate = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const candidate = (data.candidates?.[0]?.content?.parts || [])
+      .map((part) => typeof part.text === 'string' ? part.text : '')
+      .filter(Boolean)
+      .join('\n');
     if (!candidate) {
-      throw new Error('Gemini 3.8 Flash থেকে কোনো তথ্য পাওয়া যায়নি। ছবির কোয়ালিটি যাচাই করুন।');
+      const blockReason = data.promptFeedback?.blockReason;
+      throw new Error(
+        blockReason
+          ? `Gemini অনুরোধটি ব্লক করেছে: ${blockReason}`
+          : 'Gemini থেকে কোনো পাঠযোগ্য তথ্য পাওয়া যায়নি। ছবির মান ও API response যাচাই করুন।'
+      );
     }
 
     let parsedResult;
@@ -173,7 +194,7 @@ CRITICAL BANGLADESH CORRECTION EXTRACTION RULES:
    - "person.nameBn": Bengali name (e.g. "সামিউল আলম").
    - "person.nameEn": English name in ALL-CAPS (e.g. "SHAMIUL ALAM").
    - "person.dob": Date of Birth in YYYY-MM-DD.
-   - "person.gender": "male" or "female".
+   - "person.gender": "male", "female", or "" if explicitly absent. Never infer gender from a face, name, or honorific.
 3. Parent Details:
    - "father.nameBn": Clean father's name without prefixes like "মৃত" (e.g. "মোখলেছুর রহমান").
    - "father.nameEn": Clean father's English name in ALL-CAPS without "LATE" (e.g. "MOKHLESUR RAHMAN").
@@ -260,7 +281,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
      * person.nameBn = Cardholder's name from "নাম:" line.
      * person.nameEn = Cardholder's English name from "Name:" line (ALL-CAPS, no dots).
      * person.dob = Cardholder's Date of Birth in YYYY-MM-DD.
-     * person.gender = "female" if photo/MRZ/title indicates female, else "male".
+     * person.gender = the explicit value printed on the document, if available; otherwise "" (do not infer from a photo, name, or title).
      * father.nameBn = Name from "পিতা:" line.
      * father.nameEn = English transliteration of "পিতা:" name in ALL-CAPS.
      * mother.nameBn = Name from "মাতা:" line.
@@ -282,6 +303,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
 5. WHATSAPP / LOW-QUALITY PHOTO RULES:
    - Photos may be rotated, skewed, cropped, or WhatsApp-compressed. Read carefully regardless of orientation.
    - NEVER guess or fabricate illegible NID/BRN digits — return "" if any digit cannot be read clearly.
+   - Do not infer gender or birth order. Return an empty string when the document does not explicitly establish the value.
    - In Bengali names, ALWAYS use Bengali visarga "ঃ" (e.g. "মোঃ", "মোছাঃ"), NEVER ASCII colon ":" ("মো:") or dot "." ("মো.").
    - If the Bengali address or village name contains Bengali digits (e.g. ৫/১), omit Bengali digits or convert to English digits in English fields (never leave Bengali characters/digits in English fields).
 
@@ -292,8 +314,8 @@ Return strictly valid JSON matching this schema:
     "nameBn": "NID কার্ডের 'নাম:' লাইনের নাম",
     "nameEn": "NID কার্ডের 'Name:' লাইনের নাম (ALL CAPS, NO DOTS)",
     "dob": "YYYY-MM-DD",
-    "gender": "male | female",
-    "birthOrder": 1
+    "gender": "male | female | third gender | \"\"",
+    "birthOrder": ""
   },
   "father": {
     "nameBn": "NID কার্ডের 'পিতা:' লাইনের নাম",
@@ -320,7 +342,7 @@ Return strictly valid JSON matching this schema:
     "postOfficeEn": "Post Office (English)",
     "postalCode": "পোস্ট কোড",
     "villageBn": "গ্রাম / পাড়া (বাংলা)",
-    "villageEn": "Village / Area (English — UPPERCASE, NO Bengali digits)",
+    "villageEn": "Village / Area (English — UPPERCASE, NO Bengali digits)"
   },
   "applicant": {
     "relation": "নিজ",

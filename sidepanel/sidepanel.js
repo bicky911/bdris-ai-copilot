@@ -10,7 +10,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     model: '',
     locationPreset: null,
     autoCompress: true,
-    uppercaseEnglish: true
+    uppercaseEnglish: true,
+    rememberRecentProfiles: false
   };
 
   // UI Elements
@@ -113,18 +114,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         'geminiModel',
         'locationPreset',
         'autoCompressImages',
-        'uppercaseEnglishNames'
+        'uppercaseEnglishNames',
+        'rememberRecentProfiles'
       ], (res) => {
         settings.apiKey = res.geminiApiKey || '';
-        settings.model = 'gemini-3.5-flash-lite';
-        chrome.storage.local.set({ geminiModel: 'gemini-3.5-flash-lite' });
+        settings.model = res.geminiModel === 'gemini-3.5-flash-lite'
+          ? 'gemini-3.5-flash-lite'
+          : 'gemini-3.8-flash';
+        settings.rememberRecentProfiles = res.rememberRecentProfiles === true;
+        chrome.storage.local.set({ geminiModel: settings.model });
         settings.locationPreset = res.locationPreset || null;
         settings.autoCompress = res.autoCompressImages !== false;
         settings.uppercaseEnglish = res.uppercaseEnglishNames !== false;
 
         // Populate inline settings inputs
         if (inlineApiKey) inlineApiKey.value = settings.apiKey;
-        if (inlineModelSelect) inlineModelSelect.value = settings.model || '';
+        if (inlineModelSelect) inlineModelSelect.value = settings.model || 'gemini-3.8-flash';
+        const rememberRecentProfilesInput = document.getElementById('rememberRecentProfiles');
+        if (rememberRecentProfilesInput) rememberRecentProfilesInput.checked = settings.rememberRecentProfiles;
         if (settings.locationPreset) {
           const lp = settings.locationPreset;
           if (inlinePresetDivision) inlinePresetDivision.value = lp.division || '';
@@ -150,6 +157,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           presetPillContainer.style.display = 'none';
         }
 
+        renderRecentProfiles();
         resolve();
       });
     });
@@ -205,11 +213,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       chrome.storage.local.set({
         geminiApiKey: apiKey,
         geminiModel: model,
-        locationPreset: preset
+        locationPreset: preset,
+        rememberRecentProfiles: document.getElementById('rememberRecentProfiles')?.checked === true
       }, () => {
         settings.apiKey = apiKey;
-        settings.model = model;
+        settings.model = model === 'gemini-3.5-flash-lite' ? model : 'gemini-3.8-flash';
         settings.locationPreset = preset;
+        settings.rememberRecentProfiles = document.getElementById('rememberRecentProfiles')?.checked === true;
 
         inlineSaveStatus.textContent = '✓ সেটিংস সফলভাবে সংরক্ষিত হয়েছে!';
         inlineSaveStatus.style.color = '#006A4E';
@@ -315,14 +325,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     dropZone.classList.remove('dragover');
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      await processFiles(Array.from(e.dataTransfer.files));
+      try {
+        await processFiles(Array.from(e.dataTransfer.files));
+      } catch (error) {
+        console.error('[BDRIS AI Co-Pilot] Document processing failed:', error);
+        alert(`ছবি প্রস্তুত করা যায়নি: ${error.message}`);
+      }
     }
   });
 
   fileInput.addEventListener('change', async (e) => {
     if (e.target.files && e.target.files.length > 0) {
-      await processFiles(Array.from(e.target.files));
-      fileInput.value = ''; // Reset for re-selection
+      try {
+        await processFiles(Array.from(e.target.files));
+      } catch (error) {
+        console.error('[BDRIS AI Co-Pilot] Document processing failed:', error);
+        alert(`ছবি প্রস্তুত করা যায়নি: ${error.message}`);
+      } finally {
+        fileInput.value = ''; // Reset for re-selection
+      }
     }
   });
 
@@ -361,7 +382,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderFilePreviews() {
-    filePreviewList.innerHTML = '';
+    filePreviewList.replaceChildren();
     fileCountBadge.textContent = `${uploadedFiles.length}টি ফাইল`;
 
     if (uploadedFiles.length === 0) {
@@ -374,38 +395,50 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (attachFilesBtn) attachFilesBtn.style.display = 'flex';
 
     uploadedFiles.forEach((item, idx) => {
-      const origKb = Math.round(item.originalSizeBytes / 1024);
-      const compKb = Math.round(item.sizeBytes / 1024);
-
       const div = document.createElement('div');
       div.className = 'file-item';
-      div.innerHTML = `
-        <img class="file-thumb" src="${item.dataUrl}" alt="thumb">
-        <div class="file-info">
-          <div class="file-name" title="${item.name}">${item.name}</div>
-          <span class="file-compress-badge">
-            ${origKb} KB ➔ ${compKb} KB (BDRIS রেডি ✓)
-          </span>
-        </div>
-        <div class="file-actions">
-          <button class="btn-file-download" title="কম্প্রেসড ফাইল ডাউনলোড করুন (<2MB)" data-idx="${idx}">⬇️</button>
-          <button class="btn-file-remove" title="মুছে ফেলুন" data-idx="${idx}">✖</button>
-        </div>
-      `;
 
-      // Download handler
-      div.querySelector('.btn-file-download').addEventListener('click', (ev) => {
+      const thumb = document.createElement('img');
+      thumb.className = 'file-thumb';
+      thumb.alt = 'Document preview';
+      thumb.src = item.dataUrl;
+
+      const info = document.createElement('div');
+      info.className = 'file-info';
+      const name = document.createElement('div');
+      name.className = 'file-name';
+      name.title = item.name;
+      name.textContent = item.name;
+      const badge = document.createElement('span');
+      badge.className = 'file-compress-badge';
+      badge.textContent = `${Math.round(item.originalSizeBytes / 1024)} KB ➔ ${Math.round(item.sizeBytes / 1024)} KB`;
+      info.append(name, badge);
+
+      const actions = document.createElement('div');
+      actions.className = 'file-actions';
+      const downloadBtn = document.createElement('button');
+      downloadBtn.type = 'button';
+      downloadBtn.className = 'btn-file-download';
+      downloadBtn.title = 'কমপ্রেসড ফাইল ডাউনলোড';
+      downloadBtn.textContent = '⬇️';
+      downloadBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         downloadBlob(item.blob, `bdris_${idx + 1}_${item.name.replace(/\.[^/.]+$/, '')}.jpg`);
       });
 
-      // Remove handler
-      div.querySelector('.btn-file-remove').addEventListener('click', (ev) => {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn-file-remove';
+      removeBtn.title = 'মুছে ফেলুন';
+      removeBtn.textContent = '✖';
+      removeBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         uploadedFiles.splice(idx, 1);
         renderFilePreviews();
       });
 
+      actions.append(downloadBtn, removeBtn);
+      div.append(thumb, info, actions);
       filePreviewList.appendChild(div);
     });
   }
@@ -450,7 +483,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const imagesPayload = uploadedFiles.map((f) => ({
         base64: f.dataUrl,
         dataUrl: f.dataUrl,
-        mimeType: 'image/jpeg',
+        mimeType: f.blob?.type || f.file?.type || f.dataUrl?.match(/^data:([^;]+);base64,/i)?.[1] || 'image/jpeg',
         label: f.name
       }));
 
@@ -506,7 +539,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           personGender.value = 'FEMALE';
         } else if (g.includes('THIRD') || g.includes('হিজড়া')) {
           personGender.value = 'THIRD_GENDER';
-        } else {
+        } else if (g === 'MALE' || g.includes('পুরুষ')) {
           personGender.value = 'MALE';
         }
       }
@@ -556,24 +589,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (d.applicant.mobile) applicantPhone.value = d.applicant.mobile;
     }
 
-    // Safety Fallback: If Person name is empty, but Father name has cardholder name from a single NID
-    if (!personFirstNameBn.value && !personLastNameBn.value && fatherNameBn.value && (applicantRelation.value === 'SELF' || uploadedFiles.length <= 1)) {
-      const partsBn = fatherNameBn.value.split(/\s+/);
-      personFirstNameBn.value = partsBn[0] || '';
-      personLastNameBn.value = partsBn.slice(1).join(' ') || '';
-
-      if (fatherNameEn.value) {
-        const partsEn = fatherNameEn.value.split(/\s+/);
-        personFirstNameEn.value = partsEn[0] || '';
-        personLastNameEn.value = partsEn.slice(1).join(' ') || '';
-      }
-      applicantRelation.value = 'SELF';
-      if (roleApplicantBtn && roleChildBtn) {
-        roleApplicantBtn.classList.add('active');
-        roleChildBtn.classList.remove('active');
-      }
-    } else if (personFirstNameBn.value) {
-      if (roleApplicantBtn && roleChildBtn) {
+    // Never substitute a parent's name for the registrant's name.
+    // The person fields must come from the registrant's own source document.
+    if (personFirstNameBn.value || personLastNameBn.value || personFirstNameEn.value || personLastNameEn.value) {
+      if (roleApplicantBtn && roleChildBtn && applicantRelation.value === 'SELF') {
         roleApplicantBtn.classList.add('active');
         roleChildBtn.classList.remove('active');
       }
@@ -610,22 +629,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderCorrectionItems(corrections) {
-    correctionList.innerHTML = '';
+    correctionList.replaceChildren();
     corrections.forEach((c, idx) => {
       const item = document.createElement('div');
       item.className = 'correction-item';
-      item.innerHTML = `
-        <span class="corr-field">${c.fieldLabel || c.fieldKey}:</span>
-        <span class="corr-val">${c.newValue}</span>
-        <span class="badge-tag">${c.reason || 'ভুল লিপিবদ্ধ করা হইয়াছিল'}</span>
-        <button type="button" class="btn-file-remove" title="মুছুন" data-corr-idx="${idx}" style="margin-left:auto;">✖</button>
-      `;
-      item.querySelector('[data-corr-idx]').addEventListener('click', () => {
+
+      const field = document.createElement('span');
+      field.className = 'corr-field';
+      field.textContent = `${c.fieldLabel || c.fieldKey || 'তথ্য'}:`;
+
+      const value = document.createElement('span');
+      value.className = 'corr-val';
+      value.textContent = String(c.newValue || '');
+
+      const reason = document.createElement('span');
+      reason.className = 'badge-tag';
+      reason.textContent = String(c.reason || 'ভুল লিপিবদ্ধ করা হইয়াছিল');
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-file-remove';
+      remove.title = 'মুছুন';
+      remove.style.marginLeft = 'auto';
+      remove.textContent = '✖';
+      remove.addEventListener('click', () => {
         if (extractedData && Array.isArray(extractedData.corrections)) {
           extractedData.corrections.splice(idx, 1);
           renderCorrectionItems(extractedData.corrections);
         }
       });
+
+      item.append(field, value, reason, remove);
       correctionList.appendChild(item);
     });
   }
@@ -751,31 +785,40 @@ document.addEventListener('DOMContentLoaded', async () => {
   const roleChildBtn = document.getElementById('roleChildBtn');
 
   function setApplicantFromNid() {
-    if (fatherNameBn.value) {
-      const partsBn = fatherNameBn.value.split(/\s+/);
+    const person = extractedData?.person || {};
+    const nameBn = String(person.nameBn || '').trim();
+    const nameEn = String(person.nameEn || '').trim();
+
+    if (!nameBn && !nameEn) {
+      showToast('⚠️ NID থেকে ব্যক্তির নিজের নাম পাওয়া যায়নি। পিতার নাম ব্যবহার করা হবে না।', '#b45309', 4500);
+      return;
+    }
+
+    if (nameBn) {
+      const partsBn = nameBn.split(/\s+/);
       personFirstNameBn.value = partsBn[0] || '';
-      personLastNameBn.value = partsBn.slice(1).join(' ') || '';
+      personLastNameBn.value = partsBn.slice(1).join(' ');
     }
-    if (fatherNameEn.value) {
-      const partsEn = fatherNameEn.value.split(/\s+/);
+    if (nameEn) {
+      const partsEn = nameEn.split(/\s+/);
       personFirstNameEn.value = partsEn[0] || '';
-      personLastNameEn.value = partsEn.slice(1).join(' ') || '';
+      personLastNameEn.value = partsEn.slice(1).join(' ').toUpperCase();
     }
-    // Only set gender if not already determined
-    if (!personGender.value) {
-      const full = ((fatherNameBn.value || '') + ' ' + (fatherNameEn.value || '')).toLowerCase();
-      if (full.includes('মোছা') || full.includes('বেগম') || full.includes('khatun') || full.includes('begum')) {
-        personGender.value = 'FEMALE';
-      } else {
-        personGender.value = 'MALE';
-      }
+    if (person.dob) personDob.value = person.dob;
+    if (person.gender) {
+      const gender = String(person.gender).toUpperCase();
+      if (gender.includes('FEMALE') || gender.includes('নারী')) personGender.value = 'FEMALE';
+      else if (gender === 'MALE' || gender.includes('পুরুষ')) personGender.value = 'MALE';
+      else if (gender.includes('THIRD') || gender.includes('হিজড়া')) personGender.value = 'THIRD_GENDER';
     }
+
     applicantRelation.value = 'SELF';
     if (roleApplicantBtn && roleChildBtn) {
       roleApplicantBtn.classList.add('active');
       roleChildBtn.classList.remove('active');
     }
-    showToast('✓ আবেদনকারীর নিজের নাম হিসেবে সেট করা হয়েছে');
+    showToast('✓ NID-তে থাকা নিবন্ধনাধীন ব্যক্তির নিজের নাম বসানো হয়েছে');
+    updateValidationBanner();
   }
 
   if (roleApplicantBtn) {
@@ -815,97 +858,160 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // 10. Autofill Messaging
-  function sendAutofillCommand(section) {
-    if ((section === 'all' || section === 'person') && currentMode === 'new') {
-      const pFnBn = personFirstNameBn.value.trim();
-      const pLnBn = personLastNameBn.value.trim();
-      const pFnEn = personFirstNameEn.value.trim();
-
-      if (!pFnBn && !pLnBn && !pFnEn) {
-        if (fatherNameBn.value) {
-          const isAdult = confirm(
-            `⚠️ নিবন্ধনাধীন ব্যক্তির নাম খালি রয়েছে!\n\nএটি কি আবেদনকারীর নিজের জন্ম নিবন্ধন আবেদন?\n\n• 'OK' চাপলে NID-র নাম (${fatherNameBn.value}) ব্যক্তির নাম হিসেবে সেট হয়ে অটোফিল হবে।\n• 'Cancel' চাপলে নিচে সন্তানের নাম টাইপ করতে পারবেন।`
-          );
-          if (isAdult) {
-            setApplicantFromNid();
-          } else {
-            personFirstNameBn.focus();
-            return;
-          }
-        }
-      }
-    }
+  // 10. Autofill Messaging and Pre-flight Validation
+  function normalizeDigits(value) {
+    return String(value || '')
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .replace(/[^0-9]/g, '');
+  }
 
   function getValidationWarnings(payload) {
     const warnings = [];
-    const hasBengali = (s) => /[\u0980-\u09FF]/.test(String(s || ''));
-    const digitsOnly = (s) => String(s || '').replace(/\D/g, '');
+    const hasBengali = (value) => /[\u0980-\u09FF]/.test(String(value || ''));
 
     if (payload.mode === 'correction' && payload.search?.brn17) {
-      const brn = digitsOnly(payload.search.brn17);
+      const brn = normalizeDigits(payload.search.brn17);
       if (brn && brn.length !== 17) warnings.push(`সংশোধনের BRN ১৭ ডিজিটের নয় (${brn.length} ডিজিট)`);
     }
 
-    const checkNid = (val, label) => {
-      const d = digitsOnly(val);
-      if (d && ![10, 13, 17].includes(d.length)) warnings.push(`${label} NID (${d.length} ডিজিট) — ১০/১৩/১৭ ডিজিট হওয়া উচিত`);
+    const checkNid = (value, label) => {
+      const digits = normalizeDigits(value);
+      if (digits && ![10, 13, 17].includes(digits.length)) {
+        warnings.push(`${label} NID (${digits.length} ডিজিট) — ১০/১৩/১৭ ডিজিট হওয়া উচিত`);
+      }
     };
-    const checkBrn = (val, label) => {
-      const d = digitsOnly(val);
-      if (d && d.length !== 17) warnings.push(`${label} BRN (${d.length} ডিজিট) — ১৭ ডিজিট হওয়া উচিত`);
+    const checkBrn = (value, label) => {
+      const digits = normalizeDigits(value);
+      if (digits && digits.length !== 17) warnings.push(`${label} BRN (${digits.length} ডিজিট) — ১৭ ডিজিট হওয়া উচিত`);
     };
 
-    if (payload.father) {
-      checkNid(payload.father.nid, 'পিতার');
-      checkBrn(payload.father.brn, 'পিতার');
+    checkNid(payload.father?.nid, 'পিতার');
+    checkBrn(payload.father?.brn, 'পিতার');
+    checkNid(payload.mother?.nid, 'মাতার');
+    checkBrn(payload.mother?.brn, 'মাতার');
+
+    const phone = normalizeDigits(payload.applicant?.phone);
+    if (phone && !/^01\d{9}$/.test(phone)) {
+      warnings.push(`মোবাইল নম্বর (${phone}) ১১ ডিজিটের 01... ফরম্যাটে নয়`);
     }
-    if (payload.mother) {
-      checkNid(payload.mother.nid, 'মাতার');
-      checkBrn(payload.mother.brn, 'মাতার');
-    }
-    if (payload.applicant?.mobile) {
-      const mob = digitsOnly(payload.applicant.mobile);
-      if (mob && !/^01\d{9}$/.test(mob)) warnings.push(`মোবাইল নম্বর (${mob}) ১১ ডিজিটের 01... ফরম্যাটে নয়`);
-    }
+
     if (hasBengali(payload.person?.firstNameEn) || hasBengali(payload.person?.lastNameEn)) {
       warnings.push('ব্যক্তির ইংরেজি নামে বাংলা অক্ষর রয়েছে');
     }
-    if (hasBengali(payload.address?.postOfficeEn) || hasBengali(payload.address?.villageEn)) {
+    if (hasBengali(payload.address?.postOfcEn) || hasBengali(payload.address?.villageEn)) {
       warnings.push('ঠিকানার ইংরেজি ঘরে বাংলা অক্ষর রয়েছে');
     }
     return warnings;
   }
 
-  const payload = collectCurrentFormData();
-  const warnings = getValidationWarnings(payload);
-  if (warnings.length > 0) {
-    showToast(`⚠️ ${warnings[0]}`, '#b45309', 4200);
-  }
+  function sendAutofillCommand(section) {
+    if ((section === 'all' || section === 'person') && currentMode === 'new') {
+      const personNameEmpty = !personFirstNameBn.value.trim()
+        && !personLastNameBn.value.trim()
+        && !personFirstNameEn.value.trim()
+        && !personLastNameEn.value.trim();
+
+      if (personNameEmpty && fatherNameBn.value) {
+        const proceed = confirm(
+          'নিবন্ধনাধীন ব্যক্তির নাম খালি। পিতা/মাতার নামকে ব্যক্তির নাম হিসেবে বসানো হবে না।\n\nসঠিক ব্যক্তির নাম আগে লিখুন বা ডকুমেন্ট থেকে আবার তথ্য বের করুন।'
+        );
+        if (proceed) {
+          personFirstNameBn.focus();
+        }
+        return;
+      }
+    }
+
+    const payload = collectCurrentFormData();
+    const warnings = getValidationWarnings(payload);
+    if (warnings.length > 0) showToast(`⚠️ ${warnings[0]}`, '#b45309', 4200);
+
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs || tabs.length === 0) {
+      if (!tabs || !tabs.length) {
         alert('কোনো সক্রিয় ট্যাব পাওয়া যায়নি!');
         return;
       }
 
       const filesToAttach = (section === 'all' || section === 'contact')
-        ? uploadedFiles.map((f) => ({ name: f.name, dataUrl: f.dataUrl }))
+        ? uploadedFiles.map((file) => ({ name: file.name, dataUrl: file.dataUrl }))
         : [];
+
       chrome.tabs.sendMessage(tabs[0].id, {
         action: 'AUTOFILL_BDRIS',
-        section: section,
+        section,
         payload: { ...payload, files: filesToAttach }
       }, (res) => {
         if (chrome.runtime.lastError) {
-          alert(`অটোফিল ত্রুটি: ${chrome.runtime.lastError.message}\nঅনুগ্রহ করে নিশ্চিত করুন যে আপনি bdris.gov.bd পেজে আছেন এবং পেজটি রিফ্রেশ করুন।`);
-        } else if (res && res.success) {
-          showToast(`✓ ${res.message || 'অটোফিল সফল হয়েছে!'}`);
+          alert(`অটোফিল ত্রুটি: ${chrome.runtime.lastError.message}\nঅনুগ্রহ করে BDRIS পেজ রিফ্রেশ করুন।`);
+        } else if (res?.success) {
+          showToast(`✓ ${res.message || 'অটোফিল সফল হয়েছে!' }`);
         } else {
           alert(`অটোফিল ব্যর্থ হয়েছে: ${res?.error || 'অজানা ত্রুটি'}`);
         }
       });
     });
   }
+
+  function startGuidedAutofill() {
+    if (currentMode !== 'new') {
+      showToast('Guided Autofill বর্তমানে নতুন নিবন্ধনের জন্য।', '#b45309', 4000);
+      return;
+    }
+
+    const payload = collectCurrentFormData();
+    const warnings = getValidationWarnings(payload);
+    if (warnings.length > 0) showToast(`⚠️ ${warnings[0]}`, '#b45309', 4200);
+
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (!tabs?.length) {
+        alert('কোনো সক্রিয় BDRIS ট্যাব পাওয়া যায়নি।');
+        return;
+      }
+      chrome.tabs.sendMessage(tabs[0].id, {
+        action: 'START_GUIDED_AUTOFILL_BDRIS',
+        payload
+      }, (res) => {
+        if (chrome.runtime.lastError) {
+          alert('Guided Autofill চালু করা যায়নি। BDRIS পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।');
+        } else if (res?.success) {
+          if (guidedAutofillStatus) {
+            guidedAutofillStatus.textContent = res.message;
+            guidedAutofillStatus.style.display = 'block';
+          }
+          showToast('✓ Guided Autofill চালু হয়েছে');
+        } else {
+          alert(res?.error || 'Guided Autofill চালু করা যায়নি।');
+        }
+      });
+    });
+  }
+
+  function stopGuidedAutofill() {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (!tabs?.length) return;
+      chrome.tabs.sendMessage(tabs[0].id, { action: 'STOP_GUIDED_AUTOFILL_BDRIS' }, (res) => {
+        if (chrome.runtime.lastError) return;
+        if (guidedAutofillStatus) {
+          guidedAutofillStatus.textContent = res?.message || 'Guided Autofill বন্ধ করা হয়েছে।';
+          guidedAutofillStatus.style.display = 'block';
+        }
+      });
+    });
+  }
+
+  const guidedAutofillBtn = document.getElementById('guidedAutofillBtn');
+  const stopGuidedAutofillBtn = document.getElementById('stopGuidedAutofillBtn');
+  const guidedAutofillStatus = document.getElementById('guidedAutofillStatus');
+
+  if (guidedAutofillBtn) guidedAutofillBtn.addEventListener('click', startGuidedAutofill);
+  if (stopGuidedAutofillBtn) stopGuidedAutofillBtn.addEventListener('click', stopGuidedAutofill);
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.action === 'GUIDED_AUTOFILL_STATUS' && guidedAutofillStatus) {
+      guidedAutofillStatus.textContent = message.message || '';
+      guidedAutofillStatus.style.display = 'block';
+    }
+  });
 
   autofillAllBtn.addEventListener('click', () => sendAutofillCommand('all'));
   fillPersonBtn.addEventListener('click', () => sendAutofillCommand('person'));
@@ -983,6 +1089,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   dataSection.addEventListener('change', updateValidationBanner);
 
   function saveRecentProfile(d) {
+    if (!settings.rememberRecentProfiles) return;
     if (!d || (!d.person?.nameBn && !d.person?.nameEn && !d.search?.brn17)) return;
     chrome.storage.local.get(['recentBdrisProfiles'], (res) => {
       const list = Array.isArray(res.recentBdrisProfiles) ? res.recentBdrisProfiles : [];
@@ -1007,7 +1114,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
       recentProfilesBar.style.display = 'block';
-      recentProfilesList.innerHTML = '';
+      const title = recentProfilesBar.querySelector('.recent-title');
+      if (title) title.textContent = settings.rememberRecentProfiles
+        ? '🕒 সাম্প্রতিক তথ্য (১ ক্লিকে লোড করুন):'
+        : '🔒 আগের স্থানীয় ইতিহাস সংরক্ষিত আছে';
+      recentProfilesList.replaceChildren();
+      if (!settings.rememberRecentProfiles) {
+        recentProfilesList.textContent = 'নতুন আবেদন আর সংরক্ষণ করা হবে না। পুরোনো তথ্য মুছতে “মুছুন” চাপুন।';
+        return;
+      }
       list.forEach((entry) => {
         const btn = document.createElement('button');
         btn.type = 'button';

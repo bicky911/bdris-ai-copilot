@@ -843,3 +843,36 @@ body {
 .step-buttons-grid.step-buttons-5 {
   grid-template-columns: repeat(3, 1fr);
 }
+
+
+/* Guided Autofill controls */
+.guided-autofill-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px 8px;
+  align-items: center;
+  margin: 9px 0 11px;
+  padding: 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  background: #F8FAFC;
+}
+
+.guided-autofill-controls button {
+  min-width: 0;
+}
+
+.guided-autofill-controls #guidedAutofillStatus,
+.guided-autofill-controls small {
+  grid-column: 1 / -1;
+}
+
+.guided-autofill-controls #guidedAutofillStatus {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.guided-autofill-controls small {
+  color: #475569;
+  line-height: 1.45;
+}
