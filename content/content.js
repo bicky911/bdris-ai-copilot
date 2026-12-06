@@ -1025,9 +1025,7 @@
       const value = normalize(option.value);
       const label = normalize(option.text);
       const exactSecond = value === '2' || label === '2' || label === '2nd' || label === 'second';
-      const ordinalSecond = /(?:^|[^0-9])2(?:য়|য়|তম|নং|নম্বর|nd)(?:$|[^0-9a-z\u0980-\u09FF])/.test(
-        String(option.text || '').replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit))).toLowerCase()
-      ) || label.includes('দ্বিতীয়') || label.includes('দ্বিতীয়') || label.includes('2য়সন্তান') || label.includes('2য়সন্তান');
+      const ordinalSecond = ['2য়', '2য়', '2তম', '2নং', '2নম্বর', 'দ্বিতীয়', 'দ্বিতীয়'].some((token) => label.includes(token));
       if (exactSecond || ordinalSecond) matches.push(i);
     }
 
