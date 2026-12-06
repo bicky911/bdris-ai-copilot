@@ -6,6 +6,9 @@ This is an **operator-assistance tool**, not an official BDRIS integration. Docu
 
 ## Features
 
+- Applicant NID extraction: reads the applicant's NID number from the supplied card images, including both sides when provided. Parent NID numbers are not requested or mapped.
+- Parent English names: copies printed English spellings where available; otherwise creates a best-effort Latin transliteration from the visible Bengali parent names. Verify transliterations against an official source.
+
 - Extract candidate names, dates, parent details, registration numbers and address details from NID, birth certificates, EPI cards and supporting documents.
 - Compress document photos before upload and reject files that remain above the configured size limit.
 - Reuse a saved geographic preset for frequently used office locations.
@@ -52,6 +55,6 @@ Run:
 npm test
 ```
 
-The tests exercise Gemini model selection, supported fallback behavior, API-key header handling and request parsing. CI also runs JavaScript syntax checks. They do not replace end-to-end testing against the live BDRIS website.
+The tests exercise Gemini model selection, supported fallback behavior, API-key header handling, request parsing, applicant NID output, and parent English-name extraction instructions. CI also runs JavaScript syntax checks. They do not replace end-to-end testing against the live BDRIS website.
 
 BDRIS may change its forms, IDs, dropdown options or validation behavior. Re-test the extension whenever the portal changes.
