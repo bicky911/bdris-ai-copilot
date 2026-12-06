@@ -102,7 +102,7 @@ test('does not retry permanent API errors such as an invalid key', async () => {
 test('new-registration prompt treats parent and applicant data as optional', () => {
   const client = new GeminiClient('test-key');
   const prompt = client.buildPrompt('new', null);
-  assert.match(prompt, /Father\/mother NID numbers are not required/i);
+  assert.match(prompt, /Father\/mother NID numbers are not used/i);
   assert.match(prompt, /APPLICANT NID — HIGH PRIORITY EXTRACTION/i);
   assert.match(prompt, /Copy every digit carefully, preserving leading zeroes/i);
   assert.match(prompt, /applicant\.nid/i);
