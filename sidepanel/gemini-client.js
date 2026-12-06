@@ -246,12 +246,21 @@ Return exactly:
         ...(parsedResult.extractionDiagnostics || {}),
         personNidFound: Boolean(parsedResult.person.nid),
         personNidLength: String(parsedResult.person.nid || '').length,
-        applicantNidStatus: nidStatus,
-        applicantNidConflict: nidConflict,
+        personNidStatus: nidStatus,
+        personNidConflict: nidConflict,
         criticalPassFailed: criticalPassFailed,
         fatherEnglishFound: Boolean(parsedResult.father.nameEn),
         motherEnglishFound: Boolean(parsedResult.mother.nameEn)
       };
+    }
+
+    // Remove repeated village/area phrases before they reach the review UI.
+    if (parsedResult && typeof parsedResult === 'object') {
+      for (const key of ['birthPlaceAddress', 'permanentAddress', 'presentAddress']) {
+        if (!parsedResult[key] || typeof parsedResult[key] !== 'object') continue;
+        parsedResult[key].villageBn = this.normalizeRepeatedAreaName(parsedResult[key].villageBn || '');
+        parsedResult[key].villageEn = this.normalizeRepeatedAreaName(parsedResult[key].villageEn || '');
+      }
     }
 
     // Apply location preset if some address fields are empty
@@ -260,6 +269,24 @@ Return exactly:
     }
 
     return parsedResult;
+  }
+
+  normalizeRepeatedAreaName(value) {
+    let text = String(value || '').replace(/\\s+/g, ' ').trim();
+    if (!text) return '';
+    const canonical = (part) => part.toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]/gu, '');
+    const parts = [];
+    for (const part of text.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean)) {
+      if (!parts.length || canonical(parts[parts.length - 1]) !== canonical(part)) parts.push(part);
+    }
+    text = parts.join(', ');
+    let tokens = text.split(/\\s+/);
+    while (tokens.length > 1 && tokens.length % 2 === 0) {
+      const half = tokens.length / 2;
+      if (tokens.slice(0, half).map(canonical).join('|') !== tokens.slice(half).map(canonical).join('|')) break;
+      tokens = tokens.slice(0, half);
+    }
+    return tokens.join(' ');
   }
 
   applyLocationPreset(data, preset) {
@@ -383,9 +410,9 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
    - Copy every digit carefully, preserving leading zeroes. Convert Bengali numerals to ASCII digits and remove spaces or hyphens.
    - Put this number ONLY in person.nid. Never put it in applicant/contact or father/mother objects.
    - Accept standard 10-, 13-, or 17-digit NID lengths. Do not confuse date of birth, card serial, voter number, QR data, or a 17-digit birth-registration number with the NID.
-   - If a digit is genuinely unreadable, do not invent it; leave applicant.nid empty and report that it was unreadable.
+   - If a digit is genuinely unreadable, do not invent it; leave person.nid empty and report that it was unreadable.
    - Put the supplied NID number in person.nid for the BDRIS 'Person to Register' section as explicitly requested by the operator.
-   - If no NID document is attached, leave applicant.nid empty.
+   - If no NID document is attached, leave person.nid empty.
 
 3. CARDHOLDER ROLE:
    - If ONLY an adult's NID is provided (no separate child's vaccination / EPI card or hospital slip attached):
