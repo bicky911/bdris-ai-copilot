@@ -448,6 +448,31 @@
         <p><strong>'BDRIS ফর্মে অটোফিল করুন'</strong> বাটনে এক ক্লিকে ফর্ম পূরণ করুন!</p>
       </div>
     </div>
+
+    <!-- Quick Feedback: exports a privacy-safe diagnostic report for sharing in ChatGPT -->
+    <section class="card feedback-card" id="feedbackCard">
+      <div class="section-header">
+        <h2>💬 Quick feedback</h2>
+        <span class="badge-tag">৩০ সেকেন্ড</span>
+      </div>
+      <p class="feedback-hint">যা কাজ করছে না বা যা উন্নত করতে চান—নিচে শুধু ট্যাপ করুন। একাধিক বেছে নিতে পারবেন; কিছু লিখতেই হবে না।</p>
+      <div class="feedback-options" id="feedbackOptions">
+        <button type="button" class="feedback-chip" data-feedback="Applicant NID not extracted" aria-pressed="false">Applicant NID মিস</button>
+        <button type="button" class="feedback-chip" data-feedback="Father English name missing" aria-pressed="false">বাবার English নাম নেই</button>
+        <button type="button" class="feedback-chip" data-feedback="Mother English name missing" aria-pressed="false">মায়ের English নাম নেই</button>
+        <button type="button" class="feedback-chip" data-feedback="Parent nationality not set to Bangladesh" aria-pressed="false">Nationality ভুল</button>
+        <button type="button" class="feedback-chip" data-feedback="Wrong information extracted" aria-pressed="false">ভুল তথ্য পড়েছে</button>
+        <button type="button" class="feedback-chip" data-feedback="Wrong BDRIS field autofilled" aria-pressed="false">ভুল ঘরে বসেছে</button>
+        <button type="button" class="feedback-chip" data-feedback="Autofill or guided autofill failed" aria-pressed="false">Autofill কাজ করছে না</button>
+        <button type="button" class="feedback-chip" data-feedback="BDRIS tab or page launch issue" aria-pressed="false">BDRIS পেজ সমস্যা</button>
+        <button type="button" class="feedback-chip" data-feedback="Workflow is too slow" aria-pressed="false">অনেক ধীর</button>
+        <button type="button" class="feedback-chip" data-feedback="Feature improvement suggestion" aria-pressed="false">নতুন উন্নতির প্রস্তাব</button>
+        <button type="button" class="feedback-chip" data-feedback="Other issue" aria-pressed="false">অন্য সমস্যা</button>
+      </div>
+      <textarea id="feedbackNote" class="feedback-note" rows="2" maxlength="300" placeholder="ঐচ্ছিক: এক লাইনে বলুন—না লিখলেও হবে।"></textarea>
+      <button type="button" id="downloadFeedbackBtn" class="btn btn-primary btn-sm">⬇ Feedback report ডাউনলোড</button>
+      <p id="feedbackStatus" class="feedback-status" aria-live="polite">রিপোর্টটি আপনার ডিভাইসেই তৈরি হবে; নিজে থেকে কোথাও পাঠানো হবে না। পরে ChatGPT-তে ফাইলটি attach করুন।</p>
+    </section>
   </div>
 
   <!-- Scripts -->
