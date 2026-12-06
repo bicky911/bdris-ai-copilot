@@ -6,6 +6,7 @@
 class BDRISMemoryEngine {
   static STORAGE_KEY = 'bdrisMemoryV1';
   static MAX_ISSUES = 10;
+  static VERSION = 2;
 
   static DEFAULT_RULES = [
     {
@@ -98,19 +99,31 @@ class BDRISMemoryEngine {
   async load() {
     if (!this.state) {
       const stored = await this.read();
+      const existingRules = Array.isArray(stored.rules)
+        ? stored.rules.map((rule) => ({ ...rule }))
+        : [];
+      // One-time migration adds newly introduced defaults without resurrecting
+      // rules the operator intentionally removed in a current-version profile.
+      if (Number(stored.version || 0) < BDRISMemoryEngine.VERSION) {
+        for (const rule of BDRISMemoryEngine.DEFAULT_RULES) {
+          if (!existingRules.some((item) => item.id === rule.id)) existingRules.push({ ...rule });
+        }
+      }
       this.state = {
-        version: 1,
-        rules: Array.isArray(stored.rules) ? stored.rules : BDRISMemoryEngine.DEFAULT_RULES.map((rule) => ({ ...rule })),
+        version: BDRISMemoryEngine.VERSION,
+        rules: Array.isArray(stored.rules) ? existingRules : BDRISMemoryEngine.DEFAULT_RULES.map((rule) => ({ ...rule })),
         issues: Array.isArray(stored.issues) ? stored.issues.slice(-BDRISMemoryEngine.MAX_ISSUES) : []
       };
-      if (!Array.isArray(stored.rules)) await this.write(this.state);
+      if (!Array.isArray(stored.rules) || Number(stored.version || 0) < BDRISMemoryEngine.VERSION) {
+        await this.write(this.state);
+      }
     }
     return this.snapshot();
   }
 
   snapshot() {
     return {
-      version: 1,
+      version: BDRISMemoryEngine.VERSION,
       rules: this.state.rules.map((rule) => ({ ...rule })),
       issues: this.state.issues.map((issue) => ({ ...issue }))
     };
