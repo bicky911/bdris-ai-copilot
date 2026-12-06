@@ -249,29 +249,184 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // 2. Tab Detection & Ping
-  function checkBDRISTab() {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs || tabs.length === 0) {
-        setBannerStatus('waiting', 'কোনো সক্রিয় ব্রাউজার ট্যাব পাওয়া যায়নি');
-        return;
-      }
-      const tab = tabs[0];
-      const url = tab.url || '';
+  let portalLaunchPromise = null;
+  let portalCheckBusy = false;
+  let portalLaunchAttempted = false;
+  let portalTabId = null;
+  const BDRIS_URL_PATTERNS = ['*://bdris.gov.bd/*', '*://*.bdris.gov.bd/*'];
 
-      if (url.includes('bdris.gov.bd')) {
+  function portalUrlForMode(mode = currentMode) {
+    return mode === 'correction'
+      ? 'https://bdris.gov.bd/br/correction'
+      : 'https://bdris.gov.bd/br/application';
+  }
+
+  function isPortalUrl(url) {
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return host === 'bdris.gov.bd' || host.endsWith('.bdris.gov.bd');
+    } catch {
+      return false;
+    }
+  }
+
+  function queryTabs(query) {
+    return new Promise((resolve, reject) => {
+      chrome.tabs.query(query, (tabs) => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(tabs || []);
+      });
+    });
+  }
+
+  function updateTab(tabId, changes) {
+    return new Promise((resolve, reject) => {
+      chrome.tabs.update(tabId, changes, (tab) => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(tab);
+      });
+    });
+  }
+
+  function createTab(properties) {
+    return new Promise((resolve, reject) => {
+      chrome.tabs.create(properties, (tab) => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(tab);
+      });
+    });
+  }
+
+  function waitForTabLoad(tabId, timeoutMs = 18000) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = (tab) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timeout);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        resolve(tab || { id: tabId });
+      };
+      const onUpdated = (updatedId, changeInfo, tab) => {
+        if (updatedId === tabId && changeInfo.status === 'complete') finish(tab);
+      };
+      const timeout = setTimeout(() => finish(null), timeoutMs);
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      chrome.tabs.get(tabId, (tab) => {
+        if (!chrome.runtime.lastError && tab?.status === 'complete') finish(tab);
+      });
+    });
+  }
+
+  async function ensurePortalTab(mode = currentMode, navigateCurrentPortal = false) {
+    if (portalLaunchPromise) return portalLaunchPromise;
+
+    const task = (async () => {
+      const targetUrl = portalUrlForMode(mode);
+      const targetPath = mode === 'correction' ? '/br/correction' : '/br/application';
+      const activeTabs = await queryTabs({ active: true, currentWindow: true });
+      const activeTab = activeTabs[0];
+
+      if (activeTab && isPortalUrl(activeTab.url || '')) {
+        let path = '/';
+        try { path = new URL(activeTab.url).pathname; } catch {}
+        const needsRoute = navigateCurrentPortal || path === '/' || path === '';
+        if (needsRoute && !String(activeTab.url || '').includes(targetPath)) {
+          const updated = await updateTab(activeTab.id, { url: targetUrl, active: true });
+          portalTabId = activeTab.id;
+          await waitForTabLoad(activeTab.id);
+          return updated || { id: activeTab.id, url: targetUrl };
+        }
+        portalTabId = activeTab.id;
+        return activeTab;
+      }
+
+      const portalTabs = await queryTabs({
+        currentWindow: true,
+        url: BDRIS_URL_PATTERNS
+      });
+      const matchingTab = portalTabs.find((tab) => String(tab.url || '').includes(targetPath));
+      if (matchingTab) {
+        const focused = await updateTab(matchingTab.id, { active: true });
+        portalTabId = matchingTab.id;
+        return focused || matchingTab;
+      }
+
+      const created = await createTab({ url: targetUrl, active: true });
+      portalTabId = created.id;
+      await waitForTabLoad(created.id);
+      return created;
+    })();
+
+    portalLaunchPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (portalLaunchPromise === task) portalLaunchPromise = null;
+    }
+  }
+
+  async function sendToPortalTab(message, mode = currentMode, navigateCurrentPortal = false) {
+    const tab = await ensurePortalTab(mode, navigateCurrentPortal);
+    let lastError = '';
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const result = await new Promise((resolve) => {
+        chrome.tabs.sendMessage(tab.id, message, (response) => {
+          const error = chrome.runtime.lastError;
+          resolve(error ? { __sendError: error.message } : (response || { success: true }));
+        });
+      });
+      if (!result.__sendError) return result;
+      lastError = result.__sendError;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    throw new Error(lastError || 'BDRIS পেজের সঙ্গে সংযোগ করা যায়নি।');
+  }
+
+  async function checkBDRISTab() {
+    if (portalCheckBusy) return;
+    portalCheckBusy = true;
+    try {
+      const tabs = await queryTabs({ active: true, currentWindow: true });
+      const tab = tabs[0];
+      const url = tab?.url || '';
+
+      if (isPortalUrl(url)) {
+        portalTabId = tab.id;
         if (url.includes('/br/application')) {
-          setBannerStatus('active', '🟢 BDRIS নতুন আবেদন পেজ সংযুক্ত (/br/application)');
+          setBannerStatus('active', '🟢 BDRIS নতুন আবেদন পেজ সংযুক্ত');
           if (currentMode !== 'new') switchMode('new');
         } else if (url.includes('/br/correction')) {
-          setBannerStatus('active', '🟢 BDRIS সংশোধন আবেদন পেজ সংযুক্ত (/br/correction)');
+          setBannerStatus('active', '🟢 BDRIS সংশোধন পেজ সংযুক্ত');
           if (currentMode !== 'correction') switchMode('correction');
+        } else if (!portalLaunchAttempted) {
+          portalLaunchAttempted = true;
+          setBannerStatus('waiting', 'BDRIS আবেদন পেজ প্রস্তুত করা হচ্ছে...');
+          await ensurePortalTab(currentMode);
         } else {
-          setBannerStatus('active', '🟢 BDRIS পোর্টাল সংযুক্ত');
+          setBannerStatus('active', '🟢 BDRIS পোর্টাল ট্যাব প্রস্তুত');
         }
-      } else {
-        setBannerStatus('waiting', '⚠️ ব্রাউজারে bdris.gov.bd পেজ খুলুন');
+        return;
       }
-    });
+
+      if (!portalLaunchAttempted) {
+        portalLaunchAttempted = true;
+        setBannerStatus('waiting', 'BDRIS আবেদন পেজ নিজে থেকেই খোলা হচ্ছে...');
+        await ensurePortalTab(currentMode);
+        setBannerStatus('active', currentMode === 'correction'
+          ? '🟢 BDRIS সংশোধন পেজ প্রস্তুত'
+          : '🟢 BDRIS নতুন আবেদন পেজ প্রস্তুত');
+      } else {
+        const portalTabs = await queryTabs({ currentWindow: true, url: BDRIS_URL_PATTERNS });
+        setBannerStatus(portalTabs.length ? 'active' : 'waiting', portalTabs.length
+          ? '🟢 BDRIS আবেদন ট্যাব প্রস্তুত — অটোফিল চালাতে বোতাম চাপুন'
+          : 'BDRIS আবেদন ট্যাব খোলা হচ্ছে...');
+      }
+    } catch (error) {
+      setBannerStatus('waiting', `BDRIS পেজ খোলা যায়নি: ${error.message}`);
+    } finally {
+      portalCheckBusy = false;
+    }
   }
 
   function setBannerStatus(type, msg) {
@@ -280,7 +435,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   checkBDRISTab();
-  // Poll tab status periodically when sidepanel is open
+  // Keep the connection status current while the side panel remains open.
   setInterval(checkBDRISTab, 3000);
 
   // 3. Mode Switching
@@ -306,8 +461,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof updateValidationBanner === 'function') updateValidationBanner();
   }
 
-  modeNewBtn.addEventListener('click', () => switchMode('new'));
-  modeCorrectionBtn.addEventListener('click', () => switchMode('correction'));
+  modeNewBtn.addEventListener('click', () => {
+    switchMode('new');
+    ensurePortalTab('new', true).catch((error) => setBannerStatus('waiting', error.message));
+  });
+  modeCorrectionBtn.addEventListener('click', () => {
+    switchMode('correction');
+    ensurePortalTab('correction', true).catch((error) => setBannerStatus('waiting', error.message));
+  });
 
   // 4. File Drop & Compression Handling
   dropZone.addEventListener('click', () => fileInput.click());
@@ -904,55 +1065,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     return warnings;
   }
 
-  function sendAutofillCommand(section) {
-    if ((section === 'all' || section === 'person') && currentMode === 'new') {
-      const personNameEmpty = !personFirstNameBn.value.trim()
-        && !personLastNameBn.value.trim()
-        && !personFirstNameEn.value.trim()
-        && !personLastNameEn.value.trim();
-
-      if (personNameEmpty && fatherNameBn.value) {
-        const proceed = confirm(
-          'নিবন্ধনাধীন ব্যক্তির নাম খালি। পিতা/মাতার নামকে ব্যক্তির নাম হিসেবে বসানো হবে না।\n\nসঠিক ব্যক্তির নাম আগে লিখুন বা ডকুমেন্ট থেকে আবার তথ্য বের করুন।'
-        );
-        if (proceed) {
-          personFirstNameBn.focus();
-        }
-        return;
-      }
-    }
-
+  async function sendAutofillCommand(section) {
     const payload = collectCurrentFormData();
     const warnings = getValidationWarnings(payload);
     if (warnings.length > 0) showToast(`⚠️ ${warnings[0]}`, '#b45309', 4200);
 
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs || !tabs.length) {
-        alert('কোনো সক্রিয় ট্যাব পাওয়া যায়নি!');
-        return;
-      }
+    const filesToAttach = (section === 'all' || section === 'contact')
+      ? uploadedFiles.map((file) => ({ name: file.name, dataUrl: file.dataUrl }))
+      : [];
 
-      const filesToAttach = (section === 'all' || section === 'contact')
-        ? uploadedFiles.map((file) => ({ name: file.name, dataUrl: file.dataUrl }))
-        : [];
-
-      chrome.tabs.sendMessage(tabs[0].id, {
+    try {
+      const response = await sendToPortalTab({
         action: 'AUTOFILL_BDRIS',
         section,
         payload: { ...payload, files: filesToAttach }
-      }, (res) => {
-        if (chrome.runtime.lastError) {
-          alert(`অটোফিল ত্রুটি: ${chrome.runtime.lastError.message}\nঅনুগ্রহ করে BDRIS পেজ রিফ্রেশ করুন।`);
-        } else if (res?.success) {
-          showToast(`✓ ${res.message || 'অটোফিল সফল হয়েছে!' }`);
-        } else {
-          alert(`অটোফিল ব্যর্থ হয়েছে: ${res?.error || 'অজানা ত্রুটি'}`);
-        }
-      });
-    });
+      }, currentMode);
+      if (response?.success) {
+        showToast(`✓ ${response.message || 'অটোফিল সফল হয়েছে!'}`);
+      } else {
+        alert(`অটোফিল ব্যর্থ হয়েছে: ${response?.error || 'অজানা ত্রুটি'}`);
+      }
+    } catch (error) {
+      alert(`অটোফিল সংযোগ ত্রুটি: ${error.message}`);
+    }
   }
 
-  function startGuidedAutofill() {
+  async function startGuidedAutofill() {
     if (currentMode !== 'new') {
       showToast('Guided Autofill বর্তমানে নতুন নিবন্ধনের জন্য।', '#b45309', 4000);
       return;
@@ -962,41 +1100,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     const warnings = getValidationWarnings(payload);
     if (warnings.length > 0) showToast(`⚠️ ${warnings[0]}`, '#b45309', 4200);
 
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs?.length) {
-        alert('কোনো সক্রিয় BDRIS ট্যাব পাওয়া যায়নি।');
-        return;
-      }
-      chrome.tabs.sendMessage(tabs[0].id, {
+    try {
+      const response = await sendToPortalTab({
         action: 'START_GUIDED_AUTOFILL_BDRIS',
         payload
-      }, (res) => {
-        if (chrome.runtime.lastError) {
-          alert('Guided Autofill চালু করা যায়নি। BDRIS পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।');
-        } else if (res?.success) {
-          if (guidedAutofillStatus) {
-            guidedAutofillStatus.textContent = res.message;
-            guidedAutofillStatus.style.display = 'block';
-          }
-          showToast('✓ Guided Autofill চালু হয়েছে');
-        } else {
-          alert(res?.error || 'Guided Autofill চালু করা যায়নি।');
-        }
-      });
-    });
-  }
-
-  function stopGuidedAutofill() {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs?.length) return;
-      chrome.tabs.sendMessage(tabs[0].id, { action: 'STOP_GUIDED_AUTOFILL_BDRIS' }, (res) => {
-        if (chrome.runtime.lastError) return;
+      }, 'new');
+      if (response?.success) {
         if (guidedAutofillStatus) {
-          guidedAutofillStatus.textContent = res?.message || 'Guided Autofill বন্ধ করা হয়েছে।';
+          guidedAutofillStatus.textContent = response.message;
           guidedAutofillStatus.style.display = 'block';
         }
-      });
-    });
+        showToast('✓ Guided Autofill চালু হয়েছে');
+      } else {
+        alert(response?.error || 'Guided Autofill চালু করা যায়নি।');
+      }
+    } catch (error) {
+      alert(`Guided Autofill চালু করা যায়নি: ${error.message}`);
+    }
+  }
+
+  async function stopGuidedAutofill() {
+    try {
+      const response = await sendToPortalTab({ action: 'STOP_GUIDED_AUTOFILL_BDRIS' }, currentMode);
+      if (guidedAutofillStatus) {
+        guidedAutofillStatus.textContent = response?.message || 'Guided Autofill বন্ধ করা হয়েছে।';
+        guidedAutofillStatus.style.display = 'block';
+      }
+    } catch (error) {
+      if (guidedAutofillStatus) {
+        guidedAutofillStatus.textContent = `Guided Autofill বন্ধ করা যায়নি: ${error.message}`;
+        guidedAutofillStatus.style.display = 'block';
+      }
+    }
   }
 
   const guidedAutofillBtn = document.getElementById('guidedAutofillBtn');
@@ -1025,26 +1160,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (attachFilesBtn) {
-    attachFilesBtn.addEventListener('click', () => {
+    attachFilesBtn.addEventListener('click', async () => {
       if (!uploadedFiles.length) {
         showToast('⚠️ আগে ডকুমেন্ট ছবি আপলোড করুন।', '#b45309');
         return;
       }
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (!tabs || !tabs.length) return;
-        chrome.tabs.sendMessage(tabs[0].id, {
+      try {
+        const response = await sendToPortalTab({
           action: 'ATTACH_FILES_BDRIS',
-          files: uploadedFiles.map((f) => ({ name: f.name, dataUrl: f.dataUrl }))
-        }, (res) => {
-          if (chrome.runtime.lastError) {
-            alert(`সংযুক্তি ত্রুটি: ${chrome.runtime.lastError.message}`);
-          } else if (res && res.success) {
-            showToast(`✓ ${res.message}`);
-          } else {
-            alert(res?.error || 'ফাইল সংযুক্ত করা যায়নি।');
-          }
-        });
-      });
+          files: uploadedFiles.map((file) => ({ name: file.name, dataUrl: file.dataUrl }))
+        }, currentMode);
+        if (response?.success) showToast(`✓ ${response.message}`);
+        else alert(response?.error || 'ফাইল সংযুক্ত করা যায়নি।');
+      } catch (error) {
+        alert(`সংযুক্তি ত্রুটি: ${error.message}`);
+      }
     });
   }
 
