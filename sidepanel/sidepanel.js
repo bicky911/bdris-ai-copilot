@@ -1167,8 +1167,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function sanitizeDiagnosticText(value) {
     return String(value || '')
       .replace(/AIza[A-Za-z0-9_-]{20,}/g, '[REDACTED API KEY]')
-      .replace(/\\b\\d{7,17}\\b/g, '[REDACTED NUMBER]')
-      .replace(/\\s+/g, ' ')
+      .replace(/\b\d{7,17}\b/g, '[REDACTED NUMBER]')
+      .replace(/\s+/g, ' ')
       .slice(0, 180);
   }
 
@@ -1227,7 +1227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             mode: currentMode,
             model: settings.model || 'default',
             uploadedDocumentCount: uploadedFiles.length,
-            portalTabDetected: /BDRIS/i.test(portalStatusText?.textContent || ''),
+            portalTabDetected: Boolean(portalStatusBanner?.classList.contains('status-active')),
             browser: navigator.userAgent
           },
           recentEvents: (Array.isArray(result.bdrisDiagnosticEvents) ? result.bdrisDiagnosticEvents : []).slice(-15),
