@@ -134,11 +134,18 @@
   function clearSelectToPlaceholder(selector) {
     const select = document.querySelector(selector);
     if (!select || !select.options) return false;
-    const index = Array.from(select.options).findIndex((option) => option.value === '');
+    const options = Array.from(select.options);
+    const index = options.findIndex((option) => {
+      const value = String(option.value || '').trim();
+      const label = String(option.text || '').trim().toLowerCase();
+      return value === '' || value === '-1' ||
+        /^(?:--|choose|select|নির্বাচন|উল্লেখ নেই)/i.test(label);
+    });
     if (index < 0) return false;
     select.selectedIndex = index;
     select.dispatchEvent(new Event('input', { bubbles: true }));
     select.dispatchEvent(new Event('change', { bubbles: true }));
+    highlightElement(select);
     return true;
   }
 
@@ -499,10 +506,15 @@
     }
 
     // NID belongs in BDRIS step 2: the Person to be Registered section.
+    let nidInputFound = !p.nid;
     if (p.nid) {
       const nidInput = findPersonNidInput();
-      if (nidInput) setInputValue(nidInput, p.nid);
-      else console.warn('[BDRIS AI Co-Pilot] Person NID field not found by its official label in step 2.');
+      if (nidInput) {
+        setInputValue(nidInput, p.nid);
+        nidInputFound = String(nidInput.value || '') === String(p.nid);
+      } else {
+        console.warn('[BDRIS AI Co-Pilot] Person NID field not found by its official label in step 2.');
+      }
     }
 
     // Gender (case-insensitive)
@@ -549,7 +561,7 @@
     setInputValue('#birthPlaceHouseRoadBn', '', true);
     setInputValue('#birthPlaceHouseRoadEn', '', true);
 
-    return true;
+    return { personNidMissing: Boolean(p.nid && !nidInputFound) };
   }
 
   // 3. Step 3: Parents' Info (#signup-step-3)
