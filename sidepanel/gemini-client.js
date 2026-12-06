@@ -22,6 +22,119 @@ class GeminiClient {
     return supported.has(clean) ? clean : GeminiClient.DEFAULT_MODEL;
   }
 
+  async requestGeminiPayload(payload, onStatus, statusLabel = 'এআই মডেল') {
+    const models = [
+      this.modelName,
+      ...(this.modelName === GeminiClient.DEFAULT_MODEL ? [GeminiClient.FALLBACK_MODEL] : [GeminiClient.DEFAULT_MODEL])
+    ];
+    let lastError = null;
+
+    for (const model of models) {
+      if (onStatus) onStatus(`${statusLabel} (${model}) দিয়ে পড়া হচ্ছে...`);
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 18000);
+        let response;
+        try {
+          response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+        } finally {
+          clearTimeout(timeoutId);
+        }
+
+        if (response.ok) {
+          this.modelName = model;
+          return await response.json();
+        }
+
+        const body = await response.text();
+        let message = `API Error (${response.status}) on ${model}`;
+        try {
+          const parsed = JSON.parse(body);
+          if (parsed.error?.message) message = parsed.error.message;
+        } catch {}
+        lastError = new Error(message);
+        if (![404, 429, 500, 502, 503, 504].includes(response.status)) break;
+      } catch (error) {
+        lastError = error.name === 'AbortError' ? new Error(`Model ${model} timed out.`) : error;
+      }
+    }
+    throw lastError || new Error('Gemini API কল সফল হয়নি। API Key ও ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+  }
+
+  parseJsonResponse(data) {
+    const candidate = (data.candidates?.[0]?.content?.parts || [])
+      .map((part) => typeof part.text === 'string' ? part.text : '')
+      .filter(Boolean)
+      .join('\\n');
+    if (!candidate) {
+      const reason = data.promptFeedback?.blockReason;
+      throw new Error(reason ? `Gemini অনুরোধটি ব্লক করেছে: ${reason}` : 'Gemini থেকে কোনো পাঠযোগ্য তথ্য পাওয়া যায়নি।');
+    }
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      const match = candidate.match(/\\{[\\s\\S]*\\}/);
+      if (match) return JSON.parse(match[0]);
+      const cleaned = candidate.replace(/```json/g, '').replace(/```/g, '').trim();
+      return JSON.parse(cleaned);
+    }
+  }
+
+  normalizeNidNumber(value) {
+    const digits = String(value || '')
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .replace(/[^0-9]/g, '');
+    return [10, 13, 17].includes(digits.length) ? digits : '';
+  }
+
+  async extractCriticalApplicantAndParentFields(imagesBase64, parsedResult, onStatus) {
+    const parts = [{ text: this.buildCriticalFieldsPrompt(parsedResult) }];
+    for (const image of imagesBase64) {
+      const raw = image.base64 || image.dataUrl || (typeof image === 'string' ? image : '');
+      const data = String(raw || '').replace(/^data:image\\/[a-zA-Z+]+;base64,/, '');
+      if (!data) continue;
+      parts.push({ inlineData: { mimeType: image.mimeType || 'image/jpeg', data } });
+    }
+    if (parts.length === 1) return {};
+    const response = await this.requestGeminiPayload({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+    }, onStatus, 'গুরুত্বপূর্ণ তথ্য পুনরায় যাচাই');
+    return this.parseJsonResponse(response);
+  }
+
+  buildCriticalFieldsPrompt(parsedResult = {}) {
+    const fatherName = parsedResult.father?.nameBn || '';
+    const motherName = parsedResult.mother?.nameBn || '';
+    return `Second focused visual verification of Bangladesh NID/certificate images. Return ONLY JSON.
+
+APPLICANT NID NUMBER (highest priority):
+- Inspect every uploaded image and both card sides.
+- Locate the exact number printed beside "NID No", "NID Number", "জাতীয় পরিচয়পত্র নম্বর", "জাতীয় পরিচয়পত্র নং", or "ID NO".
+- Copy all digits in order, preserve leading zeroes, convert Bengali digits to ASCII, remove spaces and hyphens.
+- Accept only clearly readable 10, 13, or 17 digit NID. Never confuse DOB, card serial, voter number, QR/barcode data, or BRN with NID.
+- If no explicit labelled NID number is readable, return an empty string. Never guess.
+
+PARENTS' NAMES:
+- On Bangladesh NID, read "পিতা:" as fatherNameBn and "মাতা:" as motherNameBn. Do not confuse either with the cardholder's own name.
+- Copy any printed English spelling in uppercase. If only Bengali is printed, transliterate the full name into uppercase Latin letters; do not translate or omit words.
+- First-pass Bengali hints (verify against the image): father="${fatherName}", mother="${motherName}".
+
+Return exactly:
+{
+  "applicantNid": "",
+  "fatherNameBn": "",
+  "fatherNameEn": "",
+  "motherNameBn": "",
+  "motherNameEn": ""
+}`;
+  }
+
   async extractDocuments(imagesBase64, mode = 'new', locationPreset = null, onStatus = null) {
     if (!this.apiKey) {
       throw new Error('Gemini API Key সেট করা নেই! অনুগ্রহ করে সেটিংস থেকে আপনার API Key দিন।');
@@ -55,103 +168,54 @@ class GeminiClient {
       }
     };
 
-    // Selected stable model first, followed by one supported fallback.
-    const activeModels = [
-      this.modelName,
-      ...(this.modelName === GeminiClient.DEFAULT_MODEL
-        ? [GeminiClient.FALLBACK_MODEL]
-        : [GeminiClient.DEFAULT_MODEL])
-    ];
-
-    let lastError = null;
-    let successfulData = null;
-
-    for (const model of activeModels) {
-      if (onStatus) onStatus(`এআই মডেল (${model}) দিয়ে দ্রুত তথ্য রিড হচ্ছে...`);
-
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 18000); // 18s per model
-
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        let response;
-        try {
-          response = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': this.apiKey
-            },
-            body: JSON.stringify(payload),
-            signal: controller.signal
-          });
-        } finally {
-          clearTimeout(timeoutId);
-        }
-
-        if (response.ok) {
-          successfulData = await response.json();
-          this.modelName = model;
-          console.log(`[BDRIS AI Co-Pilot] Successfully extracted using ${model}`);
-          break;
-        } else {
-          const errBody = await response.text();
-          let msg = `API Error (${response.status}) on ${model}`;
-          try {
-            const parsed = JSON.parse(errBody);
-            if (parsed.error && parsed.error.message) {
-              msg = parsed.error.message;
-            }
-          } catch (e) {}
-          lastError = new Error(msg);
-          console.log(`[BDRIS AI Co-Pilot] Model ${model} status:`, msg);
-          if (![404, 429, 500, 502, 503, 504].includes(response.status)) {
-            break;
-          }
-        }
-      } catch (networkErr) {
-        if (networkErr.name === 'AbortError') {
-          lastError = new Error(`Model ${model} timed out. Trying alternative model...`);
-        } else {
-          lastError = networkErr;
-        }
-        console.log(`[BDRIS AI Co-Pilot] Note on ${model}:`, networkErr.message || networkErr);
-      }
-    }
-
-    if (!successfulData) {
-      throw lastError || new Error('Gemini API কল সফল হয়নি। অনুগ্রহ করে আপনার API Key সঠিক আছে কি না তা সেটিংস থেকে চেক করুন।');
-    }
-
-    const data = successfulData;
-    console.log('[BDRIS AI Co-Pilot] Successfully parsed response from:', this.modelName);
-
+    const data = await this.requestGeminiPayload(payload, onStatus, 'এআই মডেল');
     if (onStatus) onStatus('বাংলা ও ইংরেজি ফর্ম ডেটা সাজানো হচ্ছে...');
+    const parsedResult = this.parseJsonResponse(data);
 
-    const candidate = (data.candidates?.[0]?.content?.parts || [])
-      .map((part) => typeof part.text === 'string' ? part.text : '')
-      .filter(Boolean)
-      .join('\n');
-    if (!candidate) {
-      const blockReason = data.promptFeedback?.blockReason;
-      throw new Error(
-        blockReason
-          ? `Gemini অনুরোধটি ব্লক করেছে: ${blockReason}`
-          : 'Gemini থেকে কোনো পাঠযোগ্য তথ্য পাওয়া যায়নি। ছবির মান ও API response যাচাই করুন।'
+    if (mode === 'new' && parsedResult && typeof parsedResult === 'object') {
+      parsedResult.applicant = parsedResult.applicant && typeof parsedResult.applicant === 'object' ? parsedResult.applicant : {};
+      parsedResult.father = parsedResult.father && typeof parsedResult.father === 'object' ? parsedResult.father : {};
+      parsedResult.mother = parsedResult.mother && typeof parsedResult.mother === 'object' ? parsedResult.mother : {};
+
+      const applicantNid = this.normalizeNidNumber(
+        parsedResult.applicant.nid || parsedResult.applicant.nidNumber || parsedResult.applicant.nidNo
       );
-    }
+      const missingParentEnglish =
+        (parsedResult.father.nameBn && !parsedResult.father.nameEn) ||
+        (parsedResult.mother.nameBn && !parsedResult.mother.nameEn);
+      const missingParentNames = !parsedResult.father.nameBn || !parsedResult.mother.nameBn;
 
-    let parsedResult;
-    try {
-      parsedResult = JSON.parse(candidate);
-    } catch (parseErr) {
-      const match = candidate.match(/\{[\s\S]*\}/);
-      if (match) {
-        parsedResult = JSON.parse(match[0]);
+      if (!applicantNid || missingParentEnglish || missingParentNames) {
+        try {
+          if (onStatus) onStatus('NID নম্বর ও বাবা-মায়ের ইংরেজি নাম আলাদাভাবে যাচাই করা হচ্ছে...');
+          const focused = await this.extractCriticalApplicantAndParentFields(imagesBase64, parsedResult, onStatus);
+          const focusedNid = this.normalizeNidNumber(focused.applicantNid || focused.nid || focused.nidNumber);
+          parsedResult.applicant.nid = focusedNid || applicantNid || '';
+
+          if (!parsedResult.father.nameBn && focused.fatherNameBn) parsedResult.father.nameBn = focused.fatherNameBn;
+          if (!parsedResult.father.nameEn && focused.fatherNameEn) parsedResult.father.nameEn = String(focused.fatherNameEn).toUpperCase().trim();
+          if (!parsedResult.mother.nameBn && focused.motherNameBn) parsedResult.mother.nameBn = focused.motherNameBn;
+          if (!parsedResult.mother.nameEn && focused.motherNameEn) parsedResult.mother.nameEn = String(focused.motherNameEn).toUpperCase().trim();
+        } catch (error) {
+          parsedResult.applicant.nid = applicantNid || '';
+          parsedResult.extractionDiagnostics = {
+            ...(parsedResult.extractionDiagnostics || {}),
+            criticalPass: 'failed',
+            message: String(error.message || error).slice(0, 180)
+          };
+        }
       } else {
-        const cleaned = candidate.replace(/```json/g, '').replace(/```/g, '').trim();
-        parsedResult = JSON.parse(cleaned);
+        parsedResult.applicant.nid = applicantNid;
       }
+
+      parsedResult.father.nationality = 'Bangladeshi';
+      parsedResult.mother.nationality = 'Bangladeshi';
+      parsedResult.extractionDiagnostics = {
+        ...(parsedResult.extractionDiagnostics || {}),
+        applicantNidFound: Boolean(parsedResult.applicant.nid),
+        fatherEnglishFound: Boolean(parsedResult.father.nameEn),
+        motherEnglishFound: Boolean(parsedResult.mother.nameEn)
+      };
     }
 
     // Apply location preset if some address fields are empty
