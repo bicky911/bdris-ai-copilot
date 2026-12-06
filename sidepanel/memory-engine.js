@@ -33,6 +33,14 @@ class BDRISMemoryEngine {
       source: 'user-confirmed'
     },
     {
+      id: 'birth-order-second-child',
+      title: 'Birth order default',
+      instruction: 'For new birth registration, select the second-child (২য়) option from the BDRIS birth-order dropdown. This is an explicit operator preference and overrides extracted birth-order guesses.',
+      scope: 'new',
+      status: 'verified',
+      source: 'user-confirmed'
+    },
+    {
       id: 'human-checkpoints',
       title: 'Keep official checkpoints under operator control',
       instruction: 'Never bypass CAPTCHA or SMS OTP. Never perform final submission. Keep the operator in control of official declarations and final review.',
