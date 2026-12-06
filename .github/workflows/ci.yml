@@ -37,13 +37,13 @@ jobs:
       - name: Package Chrome extension
         run: |
           mkdir -p dist
-          zip -qr dist/BDRIS-AI-CoPilot-v1.3.1.zip . \
+          zip -qr dist/BDRIS-AI-CoPilot-v1.4.0.zip . \
             -x '.git/*' 'dist/*' '.github/*' 'tests/*' 'node_modules/*' 'package.json'
 
       - name: Upload installable extension ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: BDRIS-AI-CoPilot-v1.3.1
-          path: dist/BDRIS-AI-CoPilot-v1.3.1.zip
+          name: BDRIS-AI-CoPilot-v1.4.0
+          path: dist/BDRIS-AI-CoPilot-v1.4.0.zip
           if-no-files-found: error
           retention-days: 30
