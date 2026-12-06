@@ -160,7 +160,10 @@ Return exactly:
       throw new Error('কোনো ডকুমেন্ট পাওয়া যায়নি। অনুগ্রহ করে NID বা টিকা কার্ড আপলোড করুন।');
     }
 
-    const basePromptText = this.buildPrompt(mode, locationPreset);\n    const promptText = memoryContext\n      ? `${basePromptText}\\n\\n${String(memoryContext).slice(0, 5000)}`\n      : basePromptText;
+    const basePromptText = this.buildPrompt(mode, locationPreset);
+    const promptText = memoryContext
+      ? \`\${basePromptText}\\n\\n\${String(memoryContext).slice(0, 5000)}\`
+      : basePromptText;
 
     const parts = [{ text: promptText }];
     for (const img of imagesBase64) {
