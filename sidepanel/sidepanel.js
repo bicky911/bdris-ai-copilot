@@ -657,19 +657,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       );
       extractedData = result;
+      populateFormWithData(result);
       recordDiagnosticEvent('extraction_completed', {
-        model: client.modelName,
+        requestedModel: settings.model || 'default',
+        actualModel: client.modelName,
+        usedFallback: Boolean(settings.model && settings.model !== client.modelName),
         personNidFound: Boolean(result.person?.nid || result.applicant?.nid),
+        personNidLength: String(result.person?.nid || result.applicant?.nid || '').length,
         personNidReviewFieldPopulated: Boolean(personNid.value),
-        personNidConflict: Boolean(result.extractionDiagnostics?.applicantNidConflict),
+        personNidConflict: Boolean(result.extractionDiagnostics?.personNidConflict || result.extractionDiagnostics?.applicantNidConflict),
         personNidStatus: result.extractionDiagnostics?.personNidStatus || result.extractionDiagnostics?.applicantNidStatus || 'unknown',
         birthOrderAcceptedWithEvidence: Boolean(result.person?.birthOrder && result.person?.birthOrderEvidence),
+        villageNameRepeatedBeforeNormalization: Boolean(
+          /([^,]+),\\s*\\1/i.test(String(result.birthPlaceAddress?.villageBn || '')) ||
+          /([^,]+),\\s*\\1/i.test(String(result.birthPlaceAddress?.villageEn || ''))
+        ),
         fatherEnglishFound: Boolean(result.father?.nameEn),
         motherEnglishFound: Boolean(result.mother?.nameEn),
-        criticalPassFailed: result.extractionDiagnostics?.criticalPass === 'failed'
+        criticalPassFailed: Boolean(result.extractionDiagnostics?.criticalPassFailed)
       });
-
-      populateFormWithData(result);
 
       // Show data section & hide guide
       dataSection.style.display = 'block';
@@ -753,7 +759,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           personGender.value = 'MALE';
         }
       }
-      personBirthOrder.value = d.person.birthOrder ? String(d.person.birthOrder) : '';
+      // Always reset this select; never retain a previously chosen/default "2".
+      personBirthOrder.value = d.person.birthOrder && d.person.birthOrderEvidence
+        ? String(d.person.birthOrder)
+        : '';
     }
 
     // Father
