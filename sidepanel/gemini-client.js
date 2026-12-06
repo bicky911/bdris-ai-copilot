@@ -272,15 +272,15 @@ Return exactly:
   }
 
   normalizeRepeatedAreaName(value) {
-    let text = String(value || '').replace(/\\s+/g, ' ').trim();
+    let text = String(value || '').replace(/\s+/g, ' ').trim();
     if (!text) return '';
-    const canonical = (part) => part.toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]/gu, '');
+    const canonical = (part) => part.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
     const parts = [];
     for (const part of text.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean)) {
       if (!parts.length || canonical(parts[parts.length - 1]) !== canonical(part)) parts.push(part);
     }
     text = parts.join(', ');
-    let tokens = text.split(/\\s+/);
+    let tokens = text.split(/\s+/);
     while (tokens.length > 1 && tokens.length % 2 === 0) {
       const half = tokens.length / 2;
       if (tokens.slice(0, half).map(canonical).join('|') !== tokens.slice(half).map(canonical).join('|')) break;
