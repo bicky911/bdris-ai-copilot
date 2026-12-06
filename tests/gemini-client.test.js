@@ -99,7 +99,7 @@ test('does not retry permanent API errors such as an invalid key', async () => {
 });
 
 
-test('new-registration prompt treats parent and applicant data as optional', () => {
+test('new-registration prompt maps NID to Person to Register and keeps parent NIDs unused', () => {
   const client = new GeminiClient('test-key');
   const prompt = client.buildPrompt('new', null);
   assert.match(prompt, /Father\/mother NID numbers are not used/i);
@@ -121,7 +121,7 @@ test('correction prompt leaves applicant details blank unless supplied', () => {
   assert.match(prompt, /"relation": ""/);
 });
 
-test('focused vision pass recovers missing applicant NID and parent English names', async () => {
+test('focused vision pass recovers missing person NID and parent English names', async () => {
   const originalFetch = global.fetch;
   const calls = [];
   const response = (value) => ({
