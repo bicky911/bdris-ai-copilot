@@ -162,7 +162,7 @@ Return exactly:
 
     const basePromptText = this.buildPrompt(mode, locationPreset);
     const promptText = memoryContext
-      ? \`\${basePromptText}\\n\\n\${String(memoryContext).slice(0, 5000)}\`
+      ? `${basePromptText}\n\n${String(memoryContext).slice(0, 5000)}`
       : basePromptText;
 
     const parts = [{ text: promptText }];
