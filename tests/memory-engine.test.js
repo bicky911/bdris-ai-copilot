@@ -24,6 +24,7 @@ test('seeds confirmed workflow intentions as verified local memories', async () 
   assert.ok(state.rules.some((rule) => rule.id === 'person-nid-target' && rule.status === 'verified'));
   assert.ok(state.rules.some((rule) => rule.id === 'dedupe-village-name' && rule.status === 'verified'));
   assert.ok(state.rules.some((rule) => rule.id === 'parent-nationality-bangladesh' && rule.status === 'verified'));
+  assert.ok(state.rules.some((rule) => rule.id === 'birth-order-second-child' && rule.status === 'verified'));
   assert.equal(storage.data.bdrisMemoryV1.rules.length, state.rules.length);
 });
 
@@ -87,4 +88,35 @@ test('redacts long ASCII and Bengali numeric identifiers completely', async () =
 
   assert.doesNotMatch(saved, /[0-9]{7,}|[০-৯]{7,}/);
   assert.equal(saved, 'BRN [REDACTED] and [REDACTED]');
+});
+
+
+test('upgrades existing version 1 memory with the second-child preference', async () => {
+  const storage = createStorage({
+    bdrisMemoryV1: {
+      version: 1,
+      rules: [{ id: 'person-nid-target', title: 'Existing rule', instruction: 'Keep existing', scope: 'new', status: 'verified' }],
+      issues: []
+    }
+  });
+  const memory = new BDRISMemoryEngine(storage);
+  const state = await memory.load();
+
+  assert.ok(state.rules.some((rule) => rule.id === 'person-nid-target'));
+  assert.ok(state.rules.some((rule) => rule.id === 'birth-order-second-child'));
+  assert.equal(storage.data.bdrisMemoryV1.version, 2);
+});
+
+test('does not restore a removed second-child rule after version 2 is saved', async () => {
+  const storage = createStorage({
+    bdrisMemoryV1: {
+      version: 2,
+      rules: [{ id: 'person-nid-target', title: 'Existing rule', instruction: 'Keep existing', scope: 'new', status: 'verified' }],
+      issues: []
+    }
+  });
+  const memory = new BDRISMemoryEngine(storage);
+  const state = await memory.load();
+
+  assert.ok(!state.rules.some((rule) => rule.id === 'birth-order-second-child'));
 });
