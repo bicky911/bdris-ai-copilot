@@ -764,14 +764,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (d.applicant.mobile) applicantPhone.value = d.applicant.mobile;
     }
 
-    // Reveal the applicant section when an NID number was extracted, so it is not hidden in a collapsed accordion.
-    if (applicantNid.value) {
+    // Always expose the applicant NID field after extraction, including when Gemini could not read it.
+    if (d.applicant) {
       const applicantAccordion = document.getElementById('contactAccordion');
       const applicantBody = applicantAccordion?.querySelector('.accordion-body');
       const applicantToggle = applicantAccordion?.querySelector('.acc-toggle');
+      const applicantNidHint = document.getElementById('applicantNidHint');
       if (applicantBody) applicantBody.style.display = 'block';
       if (applicantToggle) applicantToggle.textContent = '▼';
       applicantAccordion?.classList.add('open');
+      if (applicantNidHint) {
+        applicantNidHint.textContent = applicantNid.value
+          ? 'NID নম্বর পাওয়া গেছে—মূল কার্ডের সঙ্গে মিলিয়ে নিন।'
+          : 'NID নম্বর পড়া যায়নি। কার্ডের নম্বর নিজে মিলিয়ে লিখুন; Feedback থেকে এক ট্যাপে রিপোর্ট দিতে পারবেন।';
+      }
     }
 
     // Never substitute a parent's name for the registrant's name.
