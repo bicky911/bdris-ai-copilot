@@ -195,11 +195,10 @@ CRITICAL BANGLADESH CORRECTION EXTRACTION RULES:
    - "person.nameEn": English name in ALL-CAPS (e.g. "SHAMIUL ALAM").
    - "person.dob": Date of Birth in YYYY-MM-DD.
    - "person.gender": "male", "female", or "" if explicitly absent. Never infer gender from a face, name, or honorific.
-3. Parent Details:
-   - "father.nameBn": Clean father's name without prefixes like "মৃত" (e.g. "মোখলেছুর রহমান").
-   - "father.nameEn": Clean father's English name in ALL-CAPS without "LATE" (e.g. "MOKHLESUR RAHMAN").
-   - "mother.nameBn": Clean mother's name without "মৃত" (e.g. "সেলিনা বেগম").
-   - "mother.nameEn": Clean mother's English name in ALL-CAPS (e.g. "SELINA BEGUM").
+3. Optional Parent Details:
+   - Father and mother details are OPTIONAL. Do not require separate parent documents.
+   - Extract parent names or identifiers only when clearly visible on the documents the operator already supplied.
+   - If a value is absent or unreadable, return an empty string. Never invent, infer, or use one person's name as another person's name.
 4. Office Location:
    - If the certificate mentions an office like "Rangpur City Corporation", map to division: "রংপুর বিভাগ", district: "রংপুর", cityCorp: "রংপুর সিটি কর্পোরেশন".
 5. Corrections Array:
@@ -222,8 +221,10 @@ CRITICAL BANGLADESH CORRECTION EXTRACTION RULES:
    - Photos may be rotated, skewed, dimly lit, or WhatsApp-compressed. Read carefully regardless of orientation.
    - NEVER guess or fabricate illegible NID/BRN digits — return "" if a digit is unreadable.
    - Cross-check Bengali & English spellings (e.g. if one is slightly blurry) and keep English names ALL-CAPS without dots.
-7. Applicant:
-   - "applicant.relation": "নিজ", "পিতা", "মাতা", or "ওয়ারিশ/উত্তরাধিকারী".
+7. Applicant details are OPTIONAL:
+   - Do not require an applicant document, relation, or mobile number for extraction.
+   - Extract relation/mobile only when explicitly shown in the supplied material; otherwise return empty strings.
+   - Never guess the applicant's relationship or phone number.
 
 Return strictly valid JSON:
 {
@@ -255,7 +256,7 @@ Return strictly valid JSON:
     { "fieldKey": "...", "fieldLabel": "...", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" }
   ],
   "applicant": {
-    "relation": "নিজ",
+    "relation": "",
     "mobile": ""
   }
 }
@@ -282,18 +283,20 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
      * person.nameEn = Cardholder's English name from "Name:" line (ALL-CAPS, no dots).
      * person.dob = Cardholder's Date of Birth in YYYY-MM-DD.
      * person.gender = the explicit value printed on the document, if available; otherwise "" (do not infer from a photo, name, or title).
-     * father.nameBn = Name from "পিতা:" line.
-     * father.nameEn = English transliteration of "পিতা:" name in ALL-CAPS.
-     * mother.nameBn = Name from "মাতা:" line.
-     * mother.nameEn = English transliteration of "মাতা:" name in ALL-CAPS.
-     * applicant.relation = "নিজ" (Self).
+     * Parent names printed on the NID may be extracted as OPTIONAL reference data, but are not required for the registrant's extraction.
+     * Do not require a separate father/mother document or an applicant document.
 
 3. If BOTH a child's document (EPI card or hospital birth slip) AND an adult's NID are attached:
    - Child's details go to person (name, dob, gender).
-   - NID cardholder details go to father or mother.
-   - applicant.relation = "পিতা" or "মাতা".
+   - NID cardholder details may be added to the corresponding parent object when the document makes the relationship explicit; this is optional.
+   - Do not infer applicant relation or require applicant details.
 
-4. CITY CORPORATION & ADDRESS RULES:
+4. OPTIONAL DATA RULES:
+   - Father, mother, applicant relation, mobile number, and birth order are not prerequisites for document extraction.
+   - Do not ask for separate father/mother/applicant documents. Use only information present in the supplied documents.
+   - If any of these details are absent, leave the corresponding JSON value empty. Never fabricate them.
+   - Do not let missing optional details prevent returning the registrant's available name, DOB, gender, or address.
+5. CITY CORPORATION & ADDRESS RULES:
    - If the address mentions "সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন"):
      * birthPlaceAddress.upazila = "[District] সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন", NOT rural sadar upazila).
      * birthPlaceAddress.union = "[District] সিটি কর্পোরেশন".
@@ -318,18 +321,18 @@ Return strictly valid JSON matching this schema:
     "birthOrder": ""
   },
   "father": {
-    "nameBn": "NID কার্ডের 'পিতা:' লাইনের নাম",
-    "nameEn": "FATHER NAME IN UPPERCASE",
+    "nameBn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
+    "nameEn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
     "nid": "",
     "brn": "",
-    "nationality": "বাংলাদেশী"
+    "nationality": ""
   },
   "mother": {
-    "nameBn": "NID কার্ডের 'মাতা:' লাইনের নাম",
-    "nameEn": "MOTHER NAME IN UPPERCASE",
+    "nameBn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
+    "nameEn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
     "nid": "",
     "brn": "",
-    "nationality": "বাংলাদেশী"
+    "nationality": ""
   },
   "birthPlaceAddress": {
     "country": "বাংলাদেশ",
@@ -345,8 +348,8 @@ Return strictly valid JSON matching this schema:
     "villageEn": "Village / Area (English — UPPERCASE, NO Bengali digits)"
   },
   "applicant": {
-    "relation": "নিজ",
-    "mobile": "01xxxxxxxxx"
+    "relation": "",
+    "mobile": ""
   }
 }
 ${presetInfo}
