@@ -928,3 +928,50 @@ body {
 .feedback-status {
   margin: 0;
 }
+
+
+/* Persistent local memory */
+.memory-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.memory-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.memory-item strong,
+.memory-item small {
+  display: block;
+}
+.memory-item strong {
+  font-size: 12px;
+  color: var(--text-main);
+}
+.memory-item small {
+  margin-top: 3px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.memory-item button {
+  flex: 0 0 auto;
+}
+.memory-issues-heading {
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: 4px;
+}
+.memory-issue {
+  padding: 6px 9px;
+  border-left: 3px solid var(--warning);
+  background: var(--warning-light);
+  border-radius: 4px;
+  color: var(--text-main);
+  font-size: 12px;
+}
