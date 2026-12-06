@@ -1043,6 +1043,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (digits && digits.length !== 17) warnings.push(`${label} BRN (${digits.length} ডিজিট) — ১৭ ডিজিট হওয়া উচিত`);
     };
 
+    checkNid(payload.applicant?.nid, 'আবেদনকারীর');
     checkBrn(payload.father?.brn, 'পিতার');
     checkBrn(payload.mother?.brn, 'মাতার');
 
