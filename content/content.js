@@ -658,12 +658,58 @@
     return true;
   }
 
+  function findDeclarationCheckbox() {
+    const scope = document.querySelector('#signup-step-5') || document;
+    const labels = Array.from(scope.querySelectorAll('label'));
+
+    for (const label of labels) {
+      if (!globalThis.BDRISFormDefaults?.isDeclarationText(label.textContent)) continue;
+
+      const associated = label.control ||
+        (label.htmlFor ? document.getElementById(label.htmlFor) : null) ||
+        label.querySelector('input[type="checkbox"]');
+      if (associated?.type === 'checkbox') return associated;
+
+      const container = label.closest('.form-check, .checkbox, .form-group, div');
+      const nested = container?.querySelector('input[type="checkbox"]');
+      if (nested) return nested;
+    }
+
+    // Some BDRIS layouts render the declaration text beside the checkbox rather
+    // than inside its label. Require the actual declaration text in an ancestor.
+    for (const checkbox of Array.from(scope.querySelectorAll('input[type="checkbox"]'))) {
+      let parent = checkbox.parentElement;
+      for (let depth = 0; depth < 4 && parent && parent !== scope; depth++, parent = parent.parentElement) {
+        if (globalThis.BDRISFormDefaults?.isDeclarationText(parent.textContent)) return checkbox;
+      }
+    }
+    return null;
+  }
+
+  function checkApplicantDeclaration() {
+    const checkbox = findDeclarationCheckbox();
+    if (!checkbox) {
+      console.warn('[BDRIS AI Co-Pilot] BDRIS declaration checkbox not found; no unrelated checkbox was changed.');
+      return false;
+    }
+
+    // Set the state directly so rerunning autofill never toggles it back off.
+    if (!checkbox.checked) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('input', { bubbles: true }));
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    highlightElement(checkbox);
+    return true;
+  }
+
   // 5. Step 5: Applicant & Contact (#signup-step-5)
   async function fillContactStep5(data) {
     const app = data.applicant || {};
+    const relation = globalThis.BDRISFormDefaults?.resolveApplicantRelation(data) || app.relation || '';
 
-    if (app.relation) {
-      const rel = app.relation.toUpperCase();
+    if (relation) {
+      const rel = relation.toUpperCase();
       let targetRadio = null;
       if (rel.includes('SELF') || rel.includes('নিজ')) targetRadio = document.querySelector('#self');
       else if (rel.includes('FATHER') || rel.includes('পিতা')) targetRadio = document.querySelector('#father');
@@ -671,15 +717,22 @@
       else targetRadio = document.querySelector('#others');
 
       if (targetRadio) {
-        targetRadio.click();
+        if (!targetRadio.checked) targetRadio.click();
+        targetRadio.checked = true;
+        targetRadio.dispatchEvent(new Event('input', { bubbles: true }));
         targetRadio.dispatchEvent(new Event('change', { bubbles: true }));
         highlightElement(targetRadio);
+      } else {
+        console.warn('[BDRIS AI Co-Pilot] Applicant relation option was not found:', relation);
       }
     }
 
     if (app.phone) {
       setInputValue('#applicantPhone, #mobile, input[name*="mobile"], input[name*="Phone"]', app.phone);
     }
+
+    // Match only the actual legal declaration text; never tick an unrelated checkbox.
+    checkApplicantDeclaration();
 
     // Automatically attach uploaded document photos if present on Step 5
     if (Array.isArray(data.files) && data.files.length > 0) {
