@@ -91,11 +91,11 @@ class GeminiClient {
       .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
       .replace(/[^0-9]/g, '');
     const evidence = String(person.birthOrderEvidence || '').trim();
-    const evidenceDigits = evidence
-      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
-      .replace(/[^0-9]/g, '');
-    const explicitOrderLabel = /কততম|সন্তানের?\s*(?:ক্রম|সংখ্যা)|সন্তান\s*ক্রম|birth[ -]?order|order of birth|nth child/i.test(evidence);
-    const supportedByEvidence = Boolean(order && explicitOrderLabel && evidenceDigits.includes(order));
+    const evidenceMatch = evidence.match(/(?:কততম(?:\s*সন্তান)?|সন্তানের?\s*(?:ক্রম|সংখ্যা)|সন্তান\s*ক্রম|birth[ -]?order|order of birth|nth child)[^0-9০-৯]{0,12}([1-5]|[১-৫])/i);
+    const evidenceOrder = evidenceMatch
+      ? evidenceMatch[1].replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      : '';
+    const supportedByEvidence = Boolean(order && evidenceOrder === order);
     person.birthOrder = supportedByEvidence ? String(Number(order)) : '';
     if (!supportedByEvidence) person.birthOrderEvidence = '';
     return person.birthOrder;
