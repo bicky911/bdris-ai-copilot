@@ -396,8 +396,9 @@
         await fillOfficeStep1(data);
         report.push('ধাপ ১ (অফিস)');
       } else if (stepId === 'signup-step-2' || document.querySelector('#signup-step-2.active')) {
-        await fillPersonStep2(data);
+        const personStep = await fillPersonStep2(data);
         report.push('ধাপ ২ (ব্যক্তি ও জন্মস্থান)');
+        if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
       } else if (stepId === 'signup-step-3' || document.querySelector('#signup-step-3.active')) {
         await fillParentsStep3(data);
         report.push('ধাপ ৩ (পিতা-মাতা)');
@@ -410,7 +411,8 @@
       } else {
         // Fallback: fill visible controls
         await fillOfficeStep1(data);
-        await fillPersonStep2(data);
+        const personStep = await fillPersonStep2(data);
+        if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
         await fillParentsStep3(data);
         await fillAddressStep4(data);
         await fillContactStep5(data);
@@ -422,9 +424,12 @@
           await fillOfficeStep1(data);
           report.push('ধাপ ১ (অফিস ও ঠিকানা টাইপ)');
           break;
-        case 'person':
-          await fillPersonStep2(data);
+        case 'person': {
+          const personStep = await fillPersonStep2(data);
           report.push('ধাপ ২ (ব্যক্তির তথ্য ও জন্মস্থান)');
+          if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
+          break;
+        }
           break;
         case 'parents':
           await fillParentsStep3(data);
