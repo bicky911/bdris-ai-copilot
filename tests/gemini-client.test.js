@@ -67,7 +67,7 @@ test('sends API key in header, preserves image MIME, and falls back after quota 
     assert.equal(result.person.nameBn, 'পরীক্ষা');
     assert.equal(result.father.nameEn, 'MD ABDUL KARIM');
     assert.equal(result.mother.nameEn, 'MOSAMMAT RAHIMA BEGUM');
-    assert.equal(result.applicant.nid, '1234567890');
+    assert.equal(result.person.nid, '1234567890');
   } finally {
     global.fetch = originalFetch;
   }
@@ -104,6 +104,7 @@ test('new-registration prompt treats parent and applicant data as optional', () 
   const prompt = client.buildPrompt('new', null);
   assert.match(prompt, /Father\/mother NID numbers are not used/i);
   assert.match(prompt, /APPLICANT NID — HIGH PRIORITY EXTRACTION/i);
+  assert.match(prompt, /copy it into person\\.nid/i);
   assert.match(prompt, /Copy every digit carefully, preserving leading zeroes/i);
   assert.match(prompt, /applicant\.nid/i);
   assert.match(prompt, /PARENT NAME ENGLISH FIELD RULES/i);
@@ -155,9 +156,9 @@ test('focused vision pass recovers missing applicant NID and parent English name
 
     assert.equal(calls.length, 2);
     const focusedPayload = JSON.parse(calls[1].options.body);
-    assert.match(focusedPayload.contents[0].parts[0].text, /APPLICANT NID NUMBER/);
+    assert.match(focusedPayload.contents[0].parts[0].text, /PERSON-TO-BE-REGISTERED NID NUMBER/);
     assert.equal(focusedPayload.contents[0].parts[1].inlineData.data, 'aGVsbG8=');
-    assert.equal(result.applicant.nid, '1234567890');
+    assert.equal(result.person.nid, '1234567890');
     assert.equal(result.father.nameEn, 'MD ABDUL KARIM');
     assert.equal(result.mother.nameEn, 'MOSAMMAT RAHIMA BEGUM');
     assert.equal(result.father.nationality, 'Bangladeshi');
@@ -182,4 +183,58 @@ test('focused extraction is explicitly requested when the first result misses cr
   assert.match(prompt, /NID NUMBER \(highest priority\)/);
   assert.match(prompt, /father="মোঃ আব্দুল করিম"/);
   assert.match(prompt, /mother="রহিমা বেগম"/);
+});
+
+test('person NID is stored under person.nid, never as a contact/applicant field', async () => {
+  const originalFetch = global.fetch;
+  let call = 0;
+  global.fetch = async () => {
+    call += 1;
+    const value = call === 1
+      ? {
+          mode: 'new',
+          person: { nameBn: 'পরীক্ষা', nid: '1234567890', birthOrder: '2' },
+          father: { nameBn: 'পিতা', nameEn: '' },
+          mother: { nameBn: 'মাতা', nameEn: '' },
+          applicant: { nid: '' }
+        }
+      : {
+          personNid: '1234567890',
+          fatherNameEn: 'FATHER NAME',
+          motherNameEn: 'MOTHER NAME'
+        };
+    return {
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] })
+    };
+  };
+  try {
+    const client = new GeminiClient('test-key');
+    const result = await client.extractDocuments([{ base64: 'aGVsbG8=', mimeType: 'image/jpeg' }]);
+    assert.equal(result.person.nid, '1234567890');
+    assert.equal(result.applicant.nid, '');
+    assert.equal(result.person.birthOrder, '');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('birth order requires a matching explicit source label and evidence value', () => {
+  const client = new GeminiClient('test-key');
+  const accepted = { birthOrder: '2', birthOrderEvidence: 'পিতা ও মাতার কততম সন্তান: ২' };
+  assert.equal(client.normalizeBirthOrder(accepted), '2');
+
+  const invented = { birthOrder: '2', birthOrderEvidence: '' };
+  assert.equal(client.normalizeBirthOrder(invented), '');
+  assert.equal(invented.birthOrderEvidence, '');
+
+  const mismatched = { birthOrder: '2', birthOrderEvidence: 'পিতা ও মাতার কততম সন্তান: ৩' };
+  assert.equal(client.normalizeBirthOrder(mismatched), '');
+});
+
+test('repeated village names are reduced to one occurrence', () => {
+  const client = new GeminiClient('test-key');
+  assert.equal(client.normalizeRepeatedAreaName('নীলকণ্ঠ, নীলকণ্ঠ'), 'নীলকণ্ঠ');
+  assert.equal(client.normalizeRepeatedAreaName('নীলকণ্ঠ নীলকণ্ঠ'), 'নীলকণ্ঠ');
+  assert.equal(client.normalizeRepeatedAreaName('Neelkantha, Neelkantha'), 'Neelkantha');
 });
