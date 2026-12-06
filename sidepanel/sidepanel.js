@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const addrVillageEn = document.getElementById('addrVillageEn');
 
   const applicantRelation = document.getElementById('applicantRelation');
-  const applicantNid = document.getElementById('applicantNid');
+  const personNid = document.getElementById('personNid');
   const applicantPhone = document.getElementById('applicantPhone');
 
   // Action Buttons & Real-World UI Elements
@@ -659,7 +659,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       extractedData = result;
       recordDiagnosticEvent('extraction_completed', {
         model: client.modelName,
-        applicantNidFound: Boolean(result.applicant?.nid),
+        personNidFound: Boolean(result.person?.nid || result.applicant?.nid),
         fatherEnglishFound: Boolean(result.father?.nameEn),
         motherEnglishFound: Boolean(result.mother?.nameEn),
         criticalPassFailed: result.extractionDiagnostics?.criticalPass === 'failed'
@@ -709,6 +709,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       personLastNameEn.value = enNames.slice(1).join(' ') || '';
       
       if (d.person.dob) personDob.value = d.person.dob;
+      personNid.value = normalizeApplicantNid(
+        d.person.nid || d.person.nidNumber || d.person.nidNo ||
+        d.applicant?.nid || d.applicant?.nidNumber || d.applicant?.nidNo || ''
+      );
+      const personNidHint = document.getElementById('personNidHint');
+      if (personNidHint) {
+        personNidHint.textContent = personNid.value
+          ? 'NID পাওয়া গেছে—অটোফিল করলে নিবন্ধনাধীন ব্যক্তির NID ঘরে বসবে।'
+          : 'NID পড়া যায়নি। Feedback-এ এক ট্যাপে জানাতে পারবেন।';
+      }
       if (d.person.gender) {
         const g = d.person.gender.toUpperCase();
         if (g.includes('FEMALE') || g.includes('নারী') || g.includes('মহিলা')) {
@@ -760,24 +770,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (r.includes('নিজ') || r.includes('SELF')) applicantRelation.value = 'SELF';
         else applicantRelation.value = 'GUARDIAN';
       }
-      applicantNid.value = normalizeApplicantNid(d.applicant.nid || d.applicant.nidNumber || d.applicant.nidNo || d.applicant.nationalId || d.applicant.nationalIdNumber || '');
       if (d.applicant.mobile) applicantPhone.value = d.applicant.mobile;
-    }
-
-    // Always expose the applicant NID field after extraction, including when Gemini could not read it.
-    if (d.applicant) {
-      const applicantAccordion = document.getElementById('contactAccordion');
-      const applicantBody = applicantAccordion?.querySelector('.accordion-body');
-      const applicantToggle = applicantAccordion?.querySelector('.acc-toggle');
-      const applicantNidHint = document.getElementById('applicantNidHint');
-      if (applicantBody) applicantBody.style.display = 'block';
-      if (applicantToggle) applicantToggle.textContent = '▼';
-      applicantAccordion?.classList.add('open');
-      if (applicantNidHint) {
-        applicantNidHint.textContent = applicantNid.value
-          ? 'NID নম্বর পাওয়া গেছে—মূল কার্ডের সঙ্গে মিলিয়ে নিন।'
-          : 'NID নম্বর পড়া যায়নি। কার্ডের নম্বর নিজে মিলিয়ে লিখুন; Feedback থেকে এক ট্যাপে রিপোর্ট দিতে পারবেন।';
-      }
     }
 
     // Never substitute a parent's name for the registrant's name.
@@ -930,6 +923,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         firstNameEn: personFirstNameEn.value.trim().toUpperCase(),
         lastNameEn: personLastNameEn.value.trim().toUpperCase(),
         dob: personDob.value,
+        nid: personNid.value.trim(),
         gender: personGender.value,
         birthOrder: personBirthOrder.value
       },
@@ -958,7 +952,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         houseRoadEn: ''
       },
       applicant: {
-        nid: applicantNid.value.trim(),
         relation: applicantRelation.value,
         phone: applicantPhone.value.trim()
       },
@@ -1075,7 +1068,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (digits && digits.length !== 17) warnings.push(`${label} BRN (${digits.length} ডিজিট) — ১৭ ডিজিট হওয়া উচিত`);
     };
 
-    checkNid(payload.applicant?.nid, 'আবেদনকারীর');
+    checkNid(payload.person?.nid, 'নিবন্ধনাধীন ব্যক্তির');
     checkBrn(payload.father?.brn, 'পিতার');
     checkBrn(payload.mother?.brn, 'মাতার');
 
@@ -1312,8 +1305,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const brn = digitsOnly(payload.search.brn17);
       if (brn && brn.length !== 17) warnings.push(`সংশোধনের BRN ১৭ ডিজিটের নয় (${brn.length} ডিজিট)`);
     }
-    const applicantNidDigits = digitsOnly(payload.applicant?.nid);
-    if (applicantNidDigits && ![10, 13, 17].includes(applicantNidDigits.length)) warnings.push(`আবেদনকারীর NID ${applicantNidDigits.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
+    const personNidDigits = digitsOnly(payload.person?.nid);
+    if (personNidDigits && ![10, 13, 17].includes(personNidDigits.length)) warnings.push(`নিবন্ধনাধীন ব্যক্তির NID ${personNidDigits.length} ডিজিটের (১০/১৩/১৭ হওয়া উচিত)`);
     const mob = digitsOnly(payload.applicant?.phone);
     if (mob && !/^01\d{9}$/.test(mob)) warnings.push(`মোবাইল নম্বর (${mob}) ১১ ডিজিটের 01... ফরম্যাটে নয়`);
     if (hasBengali(payload.person?.firstNameEn) || hasBengali(payload.person?.lastNameEn)) {
