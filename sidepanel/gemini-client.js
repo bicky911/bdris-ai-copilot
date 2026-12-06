@@ -94,7 +94,7 @@ class GeminiClient {
     const evidenceDigits = evidence
       .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
       .replace(/[^0-9]/g, '');
-    const explicitOrderLabel = /কততম|সন্তানের?\\s*(?:ক্রম|সংখ্যা)|সন্তান\\s*ক্রম|birth\\s*order|order\\s*of\\s*birth|nth\\s*child/i.test(evidence);
+    const explicitOrderLabel = /কততম|সন্তানের?\s*(?:ক্রম|সংখ্যা)|সন্তান\s*ক্রম|birth\\s*order|order\\s*of\\s*birth|nth\\s*child/i.test(evidence);
     const supportedByEvidence = Boolean(order && explicitOrderLabel && evidenceDigits.includes(order));
     person.birthOrder = supportedByEvidence ? String(Number(order)) : '';
     if (!supportedByEvidence) person.birthOrderEvidence = '';
