@@ -164,6 +164,79 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await loadSettings();
 
+  // Persistent operator memory: local rules and privacy-safe issue patterns only.
+  const memoryEngine = new BDRISMemoryEngine(chrome.storage.local);
+  let memoryState = await memoryEngine.load();
+  const memoryList = document.getElementById('memoryList');
+  const memoryStatus = document.getElementById('memoryStatus');
+  const rememberFeedbackBtn = document.getElementById('rememberFeedbackBtn');
+
+  function renderMemory() {
+    if (!memoryList) return;
+    memoryList.replaceChildren();
+    for (const rule of memoryState.rules) {
+      const item = document.createElement('div');
+      item.className = 'memory-item';
+      const copy = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = rule.title;
+      const description = document.createElement('small');
+      description.textContent = rule.instruction;
+      copy.append(title, description);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-text-link';
+      remove.textContent = 'মুছুন';
+      remove.dataset.memoryRemove = rule.id;
+      item.append(copy, remove);
+      memoryList.append(item);
+    }
+    if (memoryState.issues.length) {
+      const heading = document.createElement('small');
+      heading.className = 'memory-issues-heading';
+      heading.textContent = 'সাম্প্রতিক সমস্যা (শুধু সতর্কতা, নিয়ম নয়)';
+      memoryList.append(heading);
+      for (const issue of memoryState.issues.slice(-5)) {
+        const item = document.createElement('div');
+        item.className = 'memory-issue';
+        item.textContent = issue.category;
+        memoryList.append(item);
+      }
+    }
+  }
+
+  if (memoryList) {
+    memoryList.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-memory-remove]');
+      if (!button) return;
+      memoryState = await memoryEngine.remove(button.dataset.memoryRemove);
+      renderMemory();
+      if (memoryStatus) memoryStatus.textContent = 'মেমোরি মুছে ফেলা হয়েছে।';
+    });
+  }
+  renderMemory();
+
+  if (rememberFeedbackBtn) {
+    rememberFeedbackBtn.addEventListener('click', async () => {
+      const selected = feedbackOptions
+        ? Array.from(feedbackOptions.querySelectorAll('[data-feedback][aria-pressed="true"]'))
+          .map((button) => button.dataset.feedback)
+        : [];
+      if (!selected.length) {
+        if (memoryStatus) memoryStatus.textContent = 'আগে নিচের একটি বা একাধিক সমস্যায় ট্যাপ করুন।';
+        return;
+      }
+      const result = await memoryEngine.rememberFeedback(selected);
+      memoryState = result.state;
+      renderMemory();
+      if (memoryStatus) {
+        memoryStatus.textContent = result.remembered.length
+          ? 'নির্বাচিত সংশোধন মেমোরিতে রাখা হয়েছে।'
+          : 'সমস্যার ধরন মনে রাখা হয়েছে; এটি এখনো কোনো স্থায়ী নিয়ম নয়।';
+      }
+    });
+  }
+
   // Settings click - Toggle Inline Settings Drawer
   function toggleSettingsDrawer() {
     if (settingsDrawer.style.display === 'none' || settingsDrawer.style.display === '') {
@@ -654,7 +727,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         settings.locationPreset,
         (statusMsg) => {
           if (aiStatusText) aiStatusText.textContent = statusMsg;
-        }
+        },
+        memoryEngine.buildPromptContext(currentMode)
       );
       extractedData = result;
       populateFormWithData(result);
@@ -1238,6 +1312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? Array.from(feedbackOptions.querySelectorAll('[data-feedback][aria-pressed="true"]'))
           .map((button) => button.dataset.feedback)
         : [];
+      selectedIssues.forEach((issue) => memoryEngine.recordIssue(issue));
       const note = sanitizeDiagnosticText(feedbackNote?.value || '');
       if (!selectedIssues.length && !note) {
         if (feedbackStatus) feedbackStatus.textContent = 'উপরের একটি বা একাধিক অপশনে ট্যাপ করুন। কিছু লিখতে হবে না।';
