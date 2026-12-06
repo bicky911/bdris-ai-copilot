@@ -350,6 +350,7 @@ Return strictly valid JSON matching this schema:
     "villageEn": "Village / Area (English — UPPERCASE, NO Bengali digits)"
   },
   "applicant": {
+    "nid": "Applicant's own NID number, digits only; empty if no applicant NID is supplied",
     "relation": "",
     "mobile": ""
   }
