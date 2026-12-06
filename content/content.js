@@ -483,14 +483,12 @@
     // Father
     if (f.nameBn) setInputValue('#fatherNameBn, [name*="father.personNameBn"], #fatherFirstNameBn', toCleanBanglaName(f.nameBn));
     if (f.nameEn) setInputValue('#fatherNameEn, [name*="father.personNameEn"], #fatherFirstNameEn', f.nameEn);
-    if (f.nid) setInputValue('#fatherNid, [name*="fatherNid"]', f.nid);
     if (f.brn) setInputValue('#fatherBrn, [name*="father.ubrn"]', f.brn);
     if (f.nationality) selectOption('#fatherNationality, [name*="father.personNationality"]', f.nationality);
 
     // Mother
     if (m.nameBn) setInputValue('#motherNameBn, [name*="mother.personNameBn"], #motherFirstNameBn', toCleanBanglaName(m.nameBn));
     if (m.nameEn) setInputValue('#motherNameEn, [name*="mother.personNameEn"], #motherFirstNameEn', m.nameEn);
-    if (m.nid) setInputValue('#motherNid, [name*="motherNid"]', m.nid);
     if (m.brn) setInputValue('#motherBrn, [name*="mother.ubrn"]', m.brn);
     if (m.nationality) selectOption('#motherNationality, [name*="mother.personNationality"]', m.nationality);
 
