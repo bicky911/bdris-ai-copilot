@@ -498,7 +498,7 @@
   function setBangladeshNationality(selector) {
     const select = document.querySelector(selector);
     if (!select || !select.options) return false;
-    const normalized = (value) => String(value || '').replace(/[^\\u0980-\\u09FFa-zA-Z]/g, '').toLowerCase();
+    const normalized = (value) => String(value || '').replace(/[^\u0980-\u09FFa-zA-Z]/g, '').toLowerCase();
     const matches = Array.from(select.options).filter((option) => {
       if (!option.value || option.value === '-1') return false;
       const text = normalized(option.text);
