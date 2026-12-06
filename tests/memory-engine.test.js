@@ -75,3 +75,16 @@ test('does not persist applicant-like personal values as reusable memory', async
   assert.equal(result.category, 'NID [REDACTED] for applicant');
   assert.doesNotMatch(JSON.stringify(state), /1234567890/);
 });
+
+
+test('redacts long ASCII and Bengali numeric identifiers completely', async () => {
+  const memory = new BDRISMemoryEngine(createStorage());
+  await memory.load();
+
+  await memory.recordIssue('BRN 123456789012345678 and ১২৩৪৫৬৭৮৯০১২৩৪৫৬৭৮');
+  const state = await memory.load();
+  const saved = state.issues.at(-1).category;
+
+  assert.doesNotMatch(saved, /[0-9]{7,}|[০-৯]{7,}/);
+  assert.equal(saved, 'BRN [REDACTED] and [REDACTED]');
+});
