@@ -876,3 +876,55 @@ body {
   color: #475569;
   line-height: 1.45;
 }
+
+/* One-tap feedback and privacy-safe diagnostics */
+.feedback-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 2px;
+}
+.feedback-hint,
+.feedback-status {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.feedback-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.feedback-chip {
+  border: 1px solid #CBD5E1;
+  border-radius: 16px;
+  padding: 6px 9px;
+  background: #F8FAFC;
+  color: #334155;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.feedback-chip:hover {
+  border-color: var(--primary);
+}
+.feedback-chip[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 700;
+}
+.feedback-note {
+  width: 100%;
+  resize: vertical;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-main);
+  font-size: 11px;
+  user-select: text;
+}
+.feedback-status {
+  margin: 0;
+}
