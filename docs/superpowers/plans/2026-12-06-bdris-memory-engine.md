@@ -60,5 +60,8 @@
 
 - [x] Bump extension/package/artifact to 1.5.0.
 - [x] Document memory behavior and privacy limits.
-- [ ] Run JavaScript syntax checks, manifest validation and `npm test`.
-- [ ] Verify CI package artifact and installable ZIP integrity.
+- [x] Run JavaScript syntax checks, manifest validation and `npm test` (19/19 passed).
+- [x] Verify CI package artifact and installable ZIP integrity.
+
+
+Final review: self-review (no subagent tool). No critical or important findings remain. Live BDRIS end-to-end testing is still outstanding.
