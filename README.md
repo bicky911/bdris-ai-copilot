@@ -17,11 +17,13 @@ This is an **operator-assistance tool**, not an official BDRIS integration. Docu
 - **Guided Autofill** for new registrations: after the operator starts it, the extension detects the known registration steps and fills each step as it becomes active. The operator still advances the official form manually.
 - Correction search assistance: fills BRN and date of birth, focuses and highlights the CAPTCHA answer field, and lets the operator press Enter to trigger search.
 - Parent nationality autofill: selects Bangladesh for both parents when the BDRIS nationality dropdown exposes an unambiguous Bangladesh option.
+- Adult self-registration: defaults the applicant relationship to **নিজ** when the registrant is 18 or older and no different relationship was explicitly supplied. For minors, it does not guess the applicant relationship.
+- Declaration checkbox: checks only the checkbox whose nearby label matches BDRIS's actual declaration text, and sets its state idempotently so repeated autofill does not untick it.
 - **Quick feedback**: tap one or more issue chips and download a JSON diagnostic report. No long explanation is required.
 
 ## Human-controlled checkpoints
 
-The extension deliberately does not solve, read, or bypass CAPTCHA. The CAPTCHA input remains under the operator's control. SMS OTP, any parent/applicant fields demanded by BDRIS itself, legal declarations, navigation to the next official step, review of the completed form, and final submission also remain under the operator's control.
+The extension deliberately does not solve, read, or bypass CAPTCHA. The CAPTCHA input remains under the operator's control. SMS OTP, any parent/applicant fields demanded by BDRIS itself, the final declaration text must still be read and verified by the applicant before continuing; navigation to the next official step, OTP and final submission remain under the operator's control.
 
 Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form step. After the operator completes a security checkpoint and reaches the next supported step, the operator can start Guided Autofill again.
 
@@ -44,7 +46,7 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 
 1. Click the extension icon from any browser tab. The extension automatically opens or focuses the matching BDRIS application page in a tab, even when you click it from another website tab; you do not need to navigate to BDRIS first.
 2. Add the document photos you already have. Only the applicant's own NID is used as an NID input; father/mother NID fields are intentionally omitted. Parent names and BRNs remain optional. A child application can use the child's EPI/birth document plus available parent details.
-3. Extract available data with Gemini. Parent details, applicant relation/mobile, and birth order are optional; absent values are left blank and do not block extraction or autofill.
+3. Extract available data with Gemini. Parent details, applicant relation/mobile, and birth order are optional; absent values are left blank and do not block extraction or autofill. When the registrant is an adult and no relationship was supplied, the form defaults to **নিজ**.
 4. Review and correct every field against the original documents. Do not treat model output as verified fact.
 5. Use the ordinary **Autofill Active Step** button, or start **Guided Autofill** for a new application.
 6. Manually operate CAPTCHA and SMS OTP checkpoints, advance the official form, and verify all visible values.
@@ -53,6 +55,7 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 ## Persistent operator memory
 
 - Birth-order preference: for new registration, the extension selects the **second child (২য়)** option from the visible BDRIS dropdown; this operator-confirmed default does not depend on Gemini extraction.
+- Adult self-registration: the relationship defaults to **নিজ** when age is at least 18 and no explicit alternative relationship is supplied.
 
 The BDRIS Memory Engine stores operator-approved workflow rules and privacy-safe issue categories in `chrome.storage.local` on this browser profile. Gemini receives only the relevant verified rules for the current workflow, plus recent issue categories explicitly saved by the operator as warnings. Issue patterns are never treated as verified instructions.
 
