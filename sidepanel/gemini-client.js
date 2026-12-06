@@ -321,15 +321,15 @@ Return strictly valid JSON matching this schema:
     "birthOrder": ""
   },
   "father": {
-    "nameBn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
-    "nameEn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
+    "nameBn": "",
+    "nameEn": "",
     "nid": "",
     "brn": "",
     "nationality": ""
   },
   "mother": {
-    "nameBn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
-    "nameEn": "শুধু স্পষ্টভাবে দেখা গেলে, অন্যথায় খালি",
+    "nameBn": "",
+    "nameEn": "",
     "nid": "",
     "brn": "",
     "nationality": ""
