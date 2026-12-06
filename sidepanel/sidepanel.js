@@ -700,15 +700,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function normalizeRepeatedAreaName(value) {
-    let text = String(value || '').replace(/\\s+/g, ' ').trim();
+    let text = String(value || '').replace(/\s+/g, ' ').trim();
     if (!text) return '';
-    const canonical = (part) => part.toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]/gu, '');
+    const canonical = (part) => part.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
     const seenParts = [];
     for (const part of text.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean)) {
       if (!seenParts.length || canonical(seenParts[seenParts.length - 1]) !== canonical(part)) seenParts.push(part);
     }
     text = seenParts.join(', ');
-    let tokens = text.split(/\\s+/);
+    let tokens = text.split(/\s+/);
     while (tokens.length > 1 && tokens.length % 2 === 0) {
       const half = tokens.length / 2;
       const first = tokens.slice(0, half).map(canonical).join('|');
