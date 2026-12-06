@@ -484,15 +484,30 @@
     if (f.nameBn) setInputValue('#fatherNameBn, [name*="father.personNameBn"], #fatherFirstNameBn', toCleanBanglaName(f.nameBn));
     if (f.nameEn) setInputValue('#fatherNameEn, [name*="father.personNameEn"], #fatherFirstNameEn', f.nameEn);
     if (f.brn) setInputValue('#fatherBrn, [name*="father.ubrn"]', f.brn);
-    if (f.nationality) selectOption('#fatherNationality, [name*="father.personNationality"]', f.nationality);
+    setBangladeshNationality('#fatherNationality, [name*="father.personNationality"]');
 
     // Mother
     if (m.nameBn) setInputValue('#motherNameBn, [name*="mother.personNameBn"], #motherFirstNameBn', toCleanBanglaName(m.nameBn));
     if (m.nameEn) setInputValue('#motherNameEn, [name*="mother.personNameEn"], #motherFirstNameEn', m.nameEn);
     if (m.brn) setInputValue('#motherBrn, [name*="mother.ubrn"]', m.brn);
-    if (m.nationality) selectOption('#motherNationality, [name*="mother.personNationality"]', m.nationality);
+    setBangladeshNationality('#motherNationality, [name*="mother.personNationality"]');
 
     return true;
+  }
+
+  function setBangladeshNationality(selector) {
+    const select = document.querySelector(selector);
+    if (!select || !select.options) return false;
+    const normalized = (value) => String(value || '').replace(/[^\\u0980-\\u09FFa-zA-Z]/g, '').toLowerCase();
+    const matches = Array.from(select.options).filter((option) => {
+      if (!option.value || option.value === '-1') return false;
+      const text = normalized(option.text);
+      return ['bangladesh', 'bangladeshi', 'বাংলাদেশ', 'বাংলাদেশbangladesh'].includes(text);
+    });
+    if (matches.length !== 1) return false;
+    const selected = selectOption(select, matches[0].value);
+    if (selected) highlightElement(select);
+    return selected;
   }
 
   // 4. Step 4: Permanent & Present Address (#signup-step-4)
