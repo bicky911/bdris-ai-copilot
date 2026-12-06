@@ -406,7 +406,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
 
 2. APPLICANT NID — HIGH PRIORITY EXTRACTION:
    - Inspect EVERY uploaded image at full detail, including both sides of an NID card if both are attached.
-   - Find the identifier beside labels such as "NID No", "NID Number", "জাতীয় পরিচয়পত্র নম্বর", "জাতীয় পরিচয়পত্র নং", or "ID NO".
+   - Find the identifier beside labels such as "NID No", "NID Number", "জাতীয় পরিচয়পত্র নম্বর", "জাতীয় পরিচয়পত্র নং", or "ID NO" and put it in person.nid.
    - Copy every digit carefully, preserving leading zeroes. Convert Bengali numerals to ASCII digits and remove spaces or hyphens.
    - Put this number ONLY in person.nid. Never put it in applicant/contact or father/mother objects.
    - Accept standard 10-, 13-, or 17-digit NID lengths. Do not confuse date of birth, card serial, voter number, QR data, or a 17-digit birth-registration number with the NID.
