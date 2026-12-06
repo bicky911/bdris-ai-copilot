@@ -430,7 +430,6 @@
           if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
           break;
         }
-          break;
         case 'parents':
           await fillParentsStep3(data);
           report.push('ধাপ ৩ (পিতা ও মাতার বিবরণ)');
