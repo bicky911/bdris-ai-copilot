@@ -85,6 +85,22 @@ class GeminiClient {
     }
   }
 
+  normalizeBirthOrder(person) {
+    if (!person || typeof person !== 'object') return '';
+    const order = String(person.birthOrder || '')
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .replace(/[^0-9]/g, '');
+    const evidence = String(person.birthOrderEvidence || '').trim();
+    const evidenceDigits = evidence
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .replace(/[^0-9]/g, '');
+    const explicitOrderLabel = /কততম|সন্তানের?\\s*(?:ক্রম|সংখ্যা)|সন্তান\\s*ক্রম|birth\\s*order|order\\s*of\\s*birth|nth\\s*child/i.test(evidence);
+    const supportedByEvidence = Boolean(order && explicitOrderLabel && evidenceDigits.includes(order));
+    person.birthOrder = supportedByEvidence ? String(Number(order)) : '';
+    if (!supportedByEvidence) person.birthOrderEvidence = '';
+    return person.birthOrder;
+  }
+
   normalizeNidNumber(value) {
     const digits = String(value || '')
       .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
@@ -173,6 +189,8 @@ Return exactly:
     const parsedResult = this.parseJsonResponse(data);
 
     if (mode === 'new' && parsedResult && typeof parsedResult === 'object') {
+      parsedResult.person = parsedResult.person && typeof parsedResult.person === 'object' ? parsedResult.person : {};
+      this.normalizeBirthOrder(parsedResult.person);
       parsedResult.applicant = parsedResult.applicant && typeof parsedResult.applicant === 'object' ? parsedResult.applicant : {};
       parsedResult.father = parsedResult.father && typeof parsedResult.father === 'object' ? parsedResult.father : {};
       parsedResult.mother = parsedResult.mother && typeof parsedResult.mother === 'object' ? parsedResult.mother : {};
@@ -185,27 +203,40 @@ Return exactly:
         (parsedResult.mother.nameBn && !parsedResult.mother.nameEn);
       const missingParentNames = !parsedResult.father.nameBn || !parsedResult.mother.nameBn;
 
-      if (!applicantNid || missingParentEnglish || missingParentNames) {
-        try {
-          if (onStatus) onStatus('NID নম্বর ও বাবা-মায়ের ইংরেজি নাম আলাদাভাবে যাচাই করা হচ্ছে...');
-          const focused = await this.extractCriticalApplicantAndParentFields(imagesBase64, parsedResult, onStatus);
-          const focusedNid = this.normalizeNidNumber(focused.applicantNid || focused.nid || focused.nidNumber);
-          parsedResult.applicant.nid = focusedNid || applicantNid || '';
+      let nidStatus = applicantNid ? 'first-pass-only' : 'not-found';
+      let nidConflict = false;
+      let criticalPassFailed = false;
+      // Always run a focused second visual pass for new registrations. A non-empty
+      // first-pass value can still be the wrong number, as the feedback report showed.
+      try {
+        if (onStatus) onStatus('NID নম্বর ও বাবা-মায়ের নাম দ্বিতীয়বার যাচাই করা হচ্ছে...');
+        const focused = await this.extractCriticalApplicantAndParentFields(imagesBase64, parsedResult, onStatus);
+        const focusedNid = this.normalizeNidNumber(focused.applicantNid || focused.nid || focused.nidNumber);
 
-          if (!parsedResult.father.nameBn && focused.fatherNameBn) parsedResult.father.nameBn = focused.fatherNameBn;
-          if (!parsedResult.father.nameEn && focused.fatherNameEn) parsedResult.father.nameEn = String(focused.fatherNameEn).toUpperCase().trim();
-          if (!parsedResult.mother.nameBn && focused.motherNameBn) parsedResult.mother.nameBn = focused.motherNameBn;
-          if (!parsedResult.mother.nameEn && focused.motherNameEn) parsedResult.mother.nameEn = String(focused.motherNameEn).toUpperCase().trim();
-        } catch (error) {
+        if (applicantNid && focusedNid && applicantNid !== focusedNid) {
+          parsedResult.applicant.nid = '';
+          nidStatus = 'conflict-needs-review';
+          nidConflict = true;
+        } else if (focusedNid) {
+          parsedResult.applicant.nid = focusedNid;
+          nidStatus = applicantNid ? 'two-pass-match' : 'second-pass-only';
+        } else {
           parsedResult.applicant.nid = applicantNid || '';
-          parsedResult.extractionDiagnostics = {
-            ...(parsedResult.extractionDiagnostics || {}),
-            criticalPass: 'failed',
-            message: String(error.message || error).slice(0, 180)
-          };
+          nidStatus = applicantNid ? 'first-pass-only' : 'not-found';
         }
-      } else {
-        parsedResult.applicant.nid = applicantNid;
+
+        if (focused.fatherNameBn) parsedResult.father.nameBn = focused.fatherNameBn;
+        if (focused.fatherNameEn) parsedResult.father.nameEn = String(focused.fatherNameEn).toUpperCase().trim();
+        if (focused.motherNameBn) parsedResult.mother.nameBn = focused.motherNameBn;
+        if (focused.motherNameEn) parsedResult.mother.nameEn = String(focused.motherNameEn).toUpperCase().trim();
+      } catch (error) {
+        criticalPassFailed = true;
+        parsedResult.applicant.nid = applicantNid || '';
+        parsedResult.extractionDiagnostics = {
+          ...(parsedResult.extractionDiagnostics || {}),
+          criticalPass: 'failed',
+          message: String(error.message || error).slice(0, 180)
+        };
       }
 
       parsedResult.father.nationality = 'Bangladeshi';
@@ -213,6 +244,10 @@ Return exactly:
       parsedResult.extractionDiagnostics = {
         ...(parsedResult.extractionDiagnostics || {}),
         applicantNidFound: Boolean(parsedResult.applicant.nid),
+        applicantNidLength: String(parsedResult.applicant.nid || '').length,
+        applicantNidStatus: nidStatus,
+        applicantNidConflict: nidConflict,
+        criticalPassFailed: criticalPassFailed,
         fatherEnglishFound: Boolean(parsedResult.father.nameEn),
         motherEnglishFound: Boolean(parsedResult.mother.nameEn)
       };
