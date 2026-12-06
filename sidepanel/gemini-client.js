@@ -151,7 +151,7 @@ Return exactly:
 }`;
   }
 
-  async extractDocuments(imagesBase64, mode = 'new', locationPreset = null, onStatus = null) {
+  async extractDocuments(imagesBase64, mode = 'new', locationPreset = null, onStatus = null, memoryContext = '') {
     if (!this.apiKey) {
       throw new Error('Gemini API Key সেট করা নেই! অনুগ্রহ করে সেটিংস থেকে আপনার API Key দিন।');
     }
@@ -160,7 +160,7 @@ Return exactly:
       throw new Error('কোনো ডকুমেন্ট পাওয়া যায়নি। অনুগ্রহ করে NID বা টিকা কার্ড আপলোড করুন।');
     }
 
-    const promptText = this.buildPrompt(mode, locationPreset);
+    const basePromptText = this.buildPrompt(mode, locationPreset);\n    const promptText = memoryContext\n      ? `${basePromptText}\\n\\n${String(memoryContext).slice(0, 5000)}`\n      : basePromptText;
 
     const parts = [{ text: promptText }];
     for (const img of imagesBase64) {
