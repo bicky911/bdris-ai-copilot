@@ -316,14 +316,14 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
    - Do not ask for separate father/mother documents. Use only information present in the supplied documents.
    - If a value is absent or unreadable, leave it empty. Never fabricate identifiers or personal details.
    - Do not let missing optional details prevent returning the registrant's available name, DOB, gender, or address.
-5. CITY CORPORATION & ADDRESS RULES:
+7. CITY CORPORATION & ADDRESS RULES:
    - If the address mentions "সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন"):
      * birthPlaceAddress.upazila = "[District] সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন", NOT rural sadar upazila).
      * birthPlaceAddress.union = "[District] সিটি কর্পোরেশন".
      * If Neelkantha (নীলকণ্ঠ) in Rangpur, ward = "19", postOffice = "রংপুর - ৫৪০০", villageEn = "Nilkontho".
      * If Dhap (ধাপ) in Rangpur, ward = "16", postOffice = "রংপুর - ৫৪০০", villageEn = "Dhap Bhotti" (or the sub-area name in English without Bengali digits).
 
-6. WHATSAPP / LOW-QUALITY PHOTO RULES:
+8. WHATSAPP / LOW-QUALITY PHOTO RULES:
    - Photos may be rotated, skewed, cropped, or WhatsApp-compressed. Read carefully regardless of orientation.
    - NEVER guess or fabricate illegible NID/BRN digits — return "" if any digit cannot be read clearly.
    - Do not infer gender or birth order. Return an empty string when the document does not explicitly establish the value.
