@@ -104,7 +104,7 @@ test('new-registration prompt maps NID to Person to Register and keeps parent NI
   const prompt = client.buildPrompt('new', null);
   assert.match(prompt, /Father\/mother NID numbers are not used/i);
   assert.match(prompt, /APPLICANT NID — HIGH PRIORITY EXTRACTION/i);
-  assert.match(prompt, /copy it into person\\.nid/i);
+  assert.match(prompt, /copy it into person\.nid/i);
   assert.match(prompt, /Copy every digit carefully, preserving leading zeroes/i);
   assert.match(prompt, /applicant\.nid/i);
   assert.match(prompt, /PARENT NAME ENGLISH FIELD RULES/i);
