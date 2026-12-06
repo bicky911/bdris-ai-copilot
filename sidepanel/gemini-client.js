@@ -341,14 +341,14 @@ Return strictly valid JSON matching this schema:
     "birthOrder": ""
   },
   "father": {
-    "nameBn": "",
-    "nameEn": "",
+    "nameBn": "পিতার নাম, NID/সনদে যেভাবে আছে",
+    "nameEn": "পিতার নামের ইংরেজি বানান; কেবল বাংলা থাকলে উচ্চারণ অনুযায়ী UPPERCASE transliteration",
     "brn": "",
     "nationality": ""
   },
   "mother": {
-    "nameBn": "",
-    "nameEn": "",
+    "nameBn": "মাতার নাম, NID/সনদে যেভাবে আছে",
+    "nameEn": "মাতার নামের ইংরেজি বানান; কেবল বাংলা থাকলে উচ্চারণ অনুযায়ী UPPERCASE transliteration",
     "brn": "",
     "nationality": ""
   },
