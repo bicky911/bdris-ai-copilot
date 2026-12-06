@@ -50,6 +50,14 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 6. Manually operate CAPTCHA and SMS OTP checkpoints, advance the official form, and verify all visible values.
 7. Complete the official submission yourself.
 
+## Persistent operator memory
+
+The BDRIS Memory Engine stores operator-approved workflow rules and privacy-safe issue categories in `chrome.storage.local` on this browser profile. Gemini receives only the relevant verified rules for the current workflow, plus recent issue categories explicitly saved by the operator as warnings. Issue patterns are never treated as verified instructions.
+
+The initial verified rules cover the applicant NID destination (Person to be Registered, step 2), removing exact duplicate village/para names, Bangladesh nationality for both parents when the dropdown match is unambiguous, human control of CAPTCHA/OTP/final submission, and review before form filling. The operator can remove saved rules from the Memory panel. No applicant names, NID numbers, phone numbers, document images or extracted application values are stored in memory.
+
+Select feedback categories and choose **Remember selected feedback** to preserve supported corrections or record an issue pattern. Only known, pre-defined corrections become verified rules; other categories remain warnings. This is contextual memory, not model retraining, and Gemini may still make mistakes.
+
 ## Feedback reports
 
 The feedback panel uses one-tap issue categories (NID extraction, parent English names, nationality, wrong values, autofill, portal launch, speed and suggestions). A short note is optional. Download the JSON report and attach it to the ChatGPT conversation to continue debugging without writing a long explanation.
