@@ -502,7 +502,7 @@
     const matches = Array.from(select.options).filter((option) => {
       if (!option.value || option.value === '-1') return false;
       const text = normalized(option.text);
-      return ['bangladesh', 'bangladeshi', 'বাংলাদেশ', 'বাংলাদেশbangladesh'].includes(text);
+      return ['bangladesh', 'bangladeshi', 'বাংলাদেশ', 'বাংলাদেশি', 'বাংলাদেশী', 'বাংলাদেশbangladesh', 'bangladeshবাংলাদেশ', 'bangladeshবাংলাদেশি', 'bangladeshবাংলাদেশী'].includes(text);
     });
     if (matches.length !== 1) return false;
     const selected = selectOption(select, matches[0].value);
