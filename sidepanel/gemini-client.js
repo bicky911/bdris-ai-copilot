@@ -94,7 +94,7 @@ class GeminiClient {
     const evidenceDigits = evidence
       .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
       .replace(/[^0-9]/g, '');
-    const explicitOrderLabel = /কততম|সন্তানের?\s*(?:ক্রম|সংখ্যা)|সন্তান\s*ক্রম|birth\\s*order|order\\s*of\\s*birth|nth\\s*child/i.test(evidence);
+    const explicitOrderLabel = /কততম|সন্তানের?\s*(?:ক্রম|সংখ্যা)|সন্তান\s*ক্রম|birth[ -]?order|order of birth|nth child/i.test(evidence);
     const supportedByEvidence = Boolean(order && explicitOrderLabel && evidenceDigits.includes(order));
     person.birthOrder = supportedByEvidence ? String(Number(order)) : '';
     if (!supportedByEvidence) person.birthOrderEvidence = '';
@@ -425,7 +425,10 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
 8. WHATSAPP / LOW-QUALITY PHOTO RULES:
    - Photos may be rotated, skewed, cropped, or WhatsApp-compressed. Read carefully regardless of orientation.
    - NEVER guess or fabricate illegible NID/BRN digits — return "" if any digit cannot be read clearly.
-   - Do not infer gender or birth order. Return an empty string when the document does not explicitly establish the value.
+   - NEVER guess the field "পিতা ও মাতার কততম সন্তান" / "সন্তানের ক্রম". If the uploaded document does not visibly show an explicit birth-order label followed by a value, set person.birthOrder to "".
+   - When and only when an explicit birth-order value is visible, copy the exact short source phrase (including its label and number) into person.birthOrderEvidence. The evidence must contain both the label (for example "পিতা-মাতার কততম সন্তান") and the same number as person.birthOrder.
+   - A guessed value such as 1 or 2 without matching source evidence MUST be rejected. Never infer from age, siblings, or document type.
+   - Do not infer gender. Return an empty string when the document does not explicitly establish it.
    - In Bengali names, ALWAYS use Bengali visarga "ঃ" (e.g. "মোঃ", "মোছাঃ"), NEVER ASCII colon ":" ("মো:") or dot "." ("মো.").
    - If the Bengali address or village name contains Bengali digits (e.g. ৫/১), omit Bengali digits or convert to English digits in English fields (never leave Bengali characters/digits in English fields).
 
@@ -437,7 +440,8 @@ Return strictly valid JSON matching this schema:
     "nameEn": "NID কার্ডের 'Name:' লাইনের নাম (ALL CAPS, NO DOTS)",
     "dob": "YYYY-MM-DD",
     "gender": "male | female | third gender | \"\"",
-    "birthOrder": ""
+    "birthOrder": "",
+    "birthOrderEvidence": "Exact visible source phrase containing the birth-order label and number; otherwise empty"
   },
   "father": {
     "nameBn": "পিতার নাম, NID/সনদে যেভাবে আছে",
