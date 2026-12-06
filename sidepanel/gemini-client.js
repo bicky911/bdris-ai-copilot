@@ -241,6 +241,7 @@ Return exactly:
           criticalPass: 'failed',
           message: String(error.message || error).slice(0, 180)
         };
+      }
       } else {
         parsedResult.person.nid = firstPassNid;
       }
