@@ -97,7 +97,7 @@ test('new-registration prompt treats parent and applicant data as optional', () 
   const client = new GeminiClient('test-key');
   const prompt = client.buildPrompt('new', null);
   assert.match(prompt, /Father, mother, applicant relation, mobile number, and birth order are not prerequisites/i);
-  assert.match(prompt, /Do not require an applicant document, relation, or mobile number/i);
+  assert.match(prompt, /Do not ask for separate father\/mother\/applicant documents/i);
   assert.match(prompt, /"relation": ""/);
 });
 
