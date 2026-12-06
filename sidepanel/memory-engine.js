@@ -64,7 +64,7 @@ class BDRISMemoryEngine {
 
   sanitizeCategory(value) {
     return String(value || '')
-      .replace(/(?:[0-9০-৯][\s-]*){7,17}/g, '[REDACTED]')
+      .replace(/(?:[0-9০-৯](?:[\\s-]*[0-9০-৯]){6,16})/g, '[REDACTED]')
       .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED]')
       .replace(/\s+/g, ' ')
       .trim()
