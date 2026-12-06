@@ -129,7 +129,7 @@ class GeminiClient {
     const motherName = parsedResult.mother?.nameBn || '';
     return `Second focused visual verification of Bangladesh NID/certificate images. Return ONLY JSON.
 
-APPLICANT NID NUMBER (highest priority):
+PERSON-TO-BE-REGISTERED NID NUMBER (highest priority):
 - Inspect every uploaded image and both card sides.
 - Locate the exact number printed beside "NID No", "NID Number", "জাতীয় পরিচয়পত্র নম্বর", "জাতীয় পরিচয়পত্র নং", or "ID NO".
 - Copy all digits in order, preserve leading zeroes, convert Bengali digits to ASCII, remove spaces and hyphens.
@@ -143,7 +143,7 @@ PARENTS' NAMES:
 
 Return exactly:
 {
-  "applicantNid": "",
+  "personNid": "",
   "fatherNameBn": "",
   "fatherNameEn": "",
   "motherNameBn": "",
@@ -195,7 +195,8 @@ Return exactly:
       parsedResult.father = parsedResult.father && typeof parsedResult.father === 'object' ? parsedResult.father : {};
       parsedResult.mother = parsedResult.mother && typeof parsedResult.mother === 'object' ? parsedResult.mother : {};
 
-      const applicantNid = this.normalizeNidNumber(
+      const firstPassNid = this.normalizeNidNumber(
+        parsedResult.person.nid || parsedResult.person.nidNumber || parsedResult.person.nidNo ||
         parsedResult.applicant.nid || parsedResult.applicant.nidNumber || parsedResult.applicant.nidNo
       );
       const missingParentEnglish =
@@ -203,7 +204,7 @@ Return exactly:
         (parsedResult.mother.nameBn && !parsedResult.mother.nameEn);
       const missingParentNames = !parsedResult.father.nameBn || !parsedResult.mother.nameBn;
 
-      let nidStatus = applicantNid ? 'first-pass-only' : 'not-found';
+      let nidStatus = firstPassNid ? 'first-pass-only' : 'not-found';
       let nidConflict = false;
       let criticalPassFailed = false;
       // Always run a focused second visual pass for new registrations. A non-empty
@@ -211,18 +212,18 @@ Return exactly:
       try {
         if (onStatus) onStatus('NID নম্বর ও বাবা-মায়ের নাম দ্বিতীয়বার যাচাই করা হচ্ছে...');
         const focused = await this.extractCriticalApplicantAndParentFields(imagesBase64, parsedResult, onStatus);
-        const focusedNid = this.normalizeNidNumber(focused.applicantNid || focused.nid || focused.nidNumber);
+        const focusedNid = this.normalizeNidNumber(focused.personNid || focused.applicantNid || focused.nid || focused.nidNumber);
 
-        if (applicantNid && focusedNid && applicantNid !== focusedNid) {
-          parsedResult.applicant.nid = '';
+        if (firstPassNid && focusedNid && firstPassNid !== focusedNid) {
+          parsedResult.person.nid = '';
           nidStatus = 'conflict-needs-review';
           nidConflict = true;
         } else if (focusedNid) {
-          parsedResult.applicant.nid = focusedNid;
-          nidStatus = applicantNid ? 'two-pass-match' : 'second-pass-only';
+          parsedResult.person.nid = focusedNid;
+          nidStatus = firstPassNid ? 'two-pass-match' : 'second-pass-only';
         } else {
-          parsedResult.applicant.nid = applicantNid || '';
-          nidStatus = applicantNid ? 'first-pass-only' : 'not-found';
+          parsedResult.person.nid = firstPassNid || '';
+          nidStatus = firstPassNid ? 'first-pass-only' : 'not-found';
         }
 
         if (focused.fatherNameBn) parsedResult.father.nameBn = focused.fatherNameBn;
@@ -231,7 +232,7 @@ Return exactly:
         if (focused.motherNameEn) parsedResult.mother.nameEn = String(focused.motherNameEn).toUpperCase().trim();
       } catch (error) {
         criticalPassFailed = true;
-        parsedResult.applicant.nid = applicantNid || '';
+        parsedResult.person.nid = firstPassNid || '';
         parsedResult.extractionDiagnostics = {
           ...(parsedResult.extractionDiagnostics || {}),
           criticalPass: 'failed',
@@ -243,8 +244,8 @@ Return exactly:
       parsedResult.mother.nationality = 'Bangladeshi';
       parsedResult.extractionDiagnostics = {
         ...(parsedResult.extractionDiagnostics || {}),
-        applicantNidFound: Boolean(parsedResult.applicant.nid),
-        applicantNidLength: String(parsedResult.applicant.nid || '').length,
+        personNidFound: Boolean(parsedResult.person.nid),
+        personNidLength: String(parsedResult.person.nid || '').length,
         applicantNidStatus: nidStatus,
         applicantNidConflict: nidConflict,
         criticalPassFailed: criticalPassFailed,
@@ -373,17 +374,17 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
    - "পিতা:" = Cardholder's Father's name.
    - "মাতা:" = Cardholder's Mother's name.
    - "Date of Birth:" = Cardholder's Date of Birth (convert e.g. "15 Apr 1989" to "1989-04-15").
-   - NID number labels ('NID No', 'NID Number', 'জাতীয় পরিচয়পত্র নম্বর') refer to the applicant's 10-, 13-, or 17-digit identity number; copy it into applicant.nid, preserving leading zeroes.
+   - NID number labels ('NID No', 'NID Number', 'জাতীয় পরিচয়পত্র নম্বর') refer to the person-to-be-registered's 10-, 13-, or 17-digit identity number; copy it into person.nid, preserving leading zeroes.
    - Address on card (গ্রাম/রাস্তা, ডাকঘর, উপজেলা, জেলা) belongs to the cardholder.
 
 2. APPLICANT NID — HIGH PRIORITY EXTRACTION:
    - Inspect EVERY uploaded image at full detail, including both sides of an NID card if both are attached.
    - Find the identifier beside labels such as "NID No", "NID Number", "জাতীয় পরিচয়পত্র নম্বর", "জাতীয় পরিচয়পত্র নং", or "ID NO".
    - Copy every digit carefully, preserving leading zeroes. Convert Bengali numerals to ASCII digits and remove spaces or hyphens.
-   - Put this number ONLY in applicant.nid. Never put it in father or mother objects.
+   - Put this number ONLY in person.nid. Never put it in applicant/contact or father/mother objects.
    - Accept standard 10-, 13-, or 17-digit NID lengths. Do not confuse date of birth, card serial, voter number, QR data, or a 17-digit birth-registration number with the NID.
    - If a digit is genuinely unreadable, do not invent it; leave applicant.nid empty and report that it was unreadable.
-   - When an adult NID card is supplied as the applicant's supporting document, extract its NID number even when the registrant is a child and the cardholder is the parent/applicant.
+   - Put the supplied NID number in person.nid for the BDRIS 'Person to Register' section as explicitly requested by the operator.
    - If no NID document is attached, leave applicant.nid empty.
 
 3. CARDHOLDER ROLE:
@@ -398,7 +399,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
 
 4. If BOTH a child's document (EPI card or hospital birth slip) AND an adult's NID are attached:
    - Child's details go to person (name, dob, gender).
-   - Read the adult NID cardholder's own NID into applicant.nid. Parent names from the card may populate the matching parent object only when the relationship is explicit.
+   - Put the supplied NID number in person.nid for the BDRIS 'Person to Register' section. Parent names from the card may populate the matching parent object only when the relationship is explicit.
    - Do not infer applicant relation or require applicant details.
 
 5. PARENT NAME ENGLISH FIELD RULES:
@@ -410,7 +411,7 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
 
 6. OPTIONAL DATA RULES:
    - Father/mother NID numbers are not used and must always be omitted/empty.
-   - The applicant's own NID number is the only NID number to extract; put it in applicant.nid.
+   - The supplied person's NID number is the only NID number to extract; put it in person.nid.
    - Father/mother names and BRNs, applicant relation, mobile number, and birth order are optional.
    - Do not ask for separate father/mother documents. Use only information present in the supplied documents.
    - If a value is absent or unreadable, leave it empty. Never fabricate identifiers or personal details.
@@ -438,6 +439,7 @@ Return strictly valid JSON matching this schema:
   "person": {
     "nameBn": "NID কার্ডের 'নাম:' লাইনের নাম",
     "nameEn": "NID কার্ডের 'Name:' লাইনের নাম (ALL CAPS, NO DOTS)",
+    "nid": "NID number for the person being registered, digits only; empty if unreadable or absent",
     "dob": "YYYY-MM-DD",
     "gender": "male | female | third gender | \"\"",
     "birthOrder": "",
