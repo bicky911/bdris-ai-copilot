@@ -274,31 +274,47 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
    - "পিতা:" = Cardholder's Father's name.
    - "মাতা:" = Cardholder's Mother's name.
    - "Date of Birth:" = Cardholder's Date of Birth (convert e.g. "15 Apr 1989" to "1989-04-15").
-   - "NID No:" = National ID number.
+   - NID number labels ('NID No', 'NID Number', 'জাতীয় পরিচয়পত্র নম্বর') refer to the applicant's 10-, 13-, or 17-digit identity number; copy it into applicant.nid, preserving leading zeroes.
    - Address on card (গ্রাম/রাস্তা, ডাকঘর, উপজেলা, জেলা) belongs to the cardholder.
 
-2. CARDHOLDER ROLE:
+2. APPLICANT NID — HIGH PRIORITY EXTRACTION:
+   - Inspect EVERY uploaded image at full detail, including both sides of an NID card if both are attached.
+   - Find the identifier beside labels such as "NID No", "NID Number", "জাতীয় পরিচয়পত্র নম্বর", "জাতীয় পরিচয়পত্র নং", or "ID NO".
+   - Copy every digit carefully, preserving leading zeroes. Convert Bengali numerals to ASCII digits and remove spaces or hyphens.
+   - Put this number ONLY in applicant.nid. Never put it in father or mother objects.
+   - Accept standard 10-, 13-, or 17-digit NID lengths. Do not confuse date of birth, card serial, voter number, QR data, or a 17-digit birth-registration number with the NID.
+   - If a digit is genuinely unreadable, do not invent it; leave applicant.nid empty and report that it was unreadable.
+   - When an adult NID card is supplied as the applicant's supporting document, extract its NID number even when the registrant is a child and the cardholder is the parent/applicant.
+   - If no NID document is attached, leave applicant.nid empty.
+
+3. CARDHOLDER ROLE:
    - If ONLY an adult's NID is provided (no separate child's vaccination / EPI card or hospital slip attached):
      THE NID CARDHOLDER IS THE PERSON TO BE REGISTERED (Adult Birth Registration).
      * person.nameBn = Cardholder's name from "নাম:" line.
      * person.nameEn = Cardholder's English name from "Name:" line (ALL-CAPS, no dots).
      * person.dob = Cardholder's Date of Birth in YYYY-MM-DD.
      * person.gender = the explicit value printed on the document, if available; otherwise "" (do not infer from a photo, name, or title).
-     * Father and mother names printed on the applicant's NID may be extracted as optional name references.
-     * The applicant's NID number belongs in applicant.nid, never father.nid or mother.nid.
+     * Father and mother names printed on the applicant's NID may be extracted as parent reference data.
      * Do not request or extract separate father/mother NID numbers.
 
-3. If BOTH a child's document (EPI card or hospital birth slip) AND an adult's NID are attached:
+4. If BOTH a child's document (EPI card or hospital birth slip) AND an adult's NID are attached:
    - Child's details go to person (name, dob, gender).
-   - NID cardholder details may be added to the corresponding parent object when the document makes the relationship explicit; this is optional.
+   - Read the adult NID cardholder's own NID into applicant.nid. Parent names from the card may populate the matching parent object only when the relationship is explicit.
    - Do not infer applicant relation or require applicant details.
 
-4. OPTIONAL DATA RULES:
-   - Father/mother NID numbers are not required and must always be returned as empty strings.
+5. PARENT NAME ENGLISH FIELD RULES:
+   - Extract father.nameBn and mother.nameBn whenever their Bengali names are visible on the supplied NID/certificate.
+   - If the source explicitly prints an English parent name, copy that exact spelling into nameEn in ALL-CAPS.
+   - If a parent's name is printed only in Bengali (common on Bangladesh NID cards), transliterate that Bengali name into Latin-script English in nameEn. Use the closest readable pronunciation, preserve the name order, and do not translate meanings.
+   - Do not leave nameEn blank merely because an English version is not printed. Never substitute the registrant/applicant's own name for a parent's name.
+   - These generated transliterations are best-effort spellings and must be checked against the parent's own NID/BRN if available.
+
+6. OPTIONAL DATA RULES:
+   - Father/mother NID numbers are not used and must always be omitted/empty.
    - The applicant's own NID number is the only NID number to extract; put it in applicant.nid.
    - Father/mother names and BRNs, applicant relation, mobile number, and birth order are optional.
    - Do not ask for separate father/mother documents. Use only information present in the supplied documents.
-   - If any of these details are absent, leave the corresponding JSON value empty. Never fabricate them.
+   - If a value is absent or unreadable, leave it empty. Never fabricate identifiers or personal details.
    - Do not let missing optional details prevent returning the registrant's available name, DOB, gender, or address.
 5. CITY CORPORATION & ADDRESS RULES:
    - If the address mentions "সিটি কর্পোরেশন" (e.g. "রংপুর সিটি কর্পোরেশন"):
@@ -350,7 +366,7 @@ Return strictly valid JSON matching this schema:
     "villageEn": "Village / Area (English — UPPERCASE, NO Bengali digits)"
   },
   "applicant": {
-    "nid": "Applicant's own NID number, digits only; empty if no applicant NID is supplied",
+    "nid": "",
     "relation": "",
     "mobile": ""
   }
