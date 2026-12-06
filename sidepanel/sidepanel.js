@@ -669,8 +669,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         personNidStatus: result.extractionDiagnostics?.personNidStatus || result.extractionDiagnostics?.applicantNidStatus || 'unknown',
         birthOrderAcceptedWithEvidence: Boolean(result.person?.birthOrder && result.person?.birthOrderEvidence),
         villageNameRepeatedBeforeNormalization: Boolean(
-          /([^,]+),\\s*\\1/i.test(String(result.birthPlaceAddress?.villageBn || '')) ||
-          /([^,]+),\\s*\\1/i.test(String(result.birthPlaceAddress?.villageEn || ''))
+          normalizeRepeatedAreaName(result.birthPlaceAddress?.villageBn || '') !== String(result.birthPlaceAddress?.villageBn || '') ||
+          normalizeRepeatedAreaName(result.birthPlaceAddress?.villageEn || '') !== String(result.birthPlaceAddress?.villageEn || '')
         ),
         fatherEnglishFound: Boolean(result.father?.nameEn),
         motherEnglishFound: Boolean(result.mother?.nameEn),
