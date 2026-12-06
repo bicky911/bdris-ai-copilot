@@ -172,12 +172,12 @@
 
       <!-- Quick Role Switcher for Uploaded NID -->
       <div id="nidRoleSwitcher" class="nid-role-switcher">
-        <span class="switcher-hint">💡 আপলোডকৃত NID টি কার? (যাচাই করুন)</span>
+        <span class="switcher-hint">💡 NID কার, চাইলে নির্বাচন করুন (ঐচ্ছিক — না বাছলেও চলে)</span>
         <div class="switcher-buttons">
           <button type="button" id="roleApplicantBtn" class="btn-role-tab" title="আবেদনকারী যদি নিজের জন্ম নিবন্ধনের জন্য নিজের NID দেন">
             👤 আবেদনকারীর নিজের NID (বড়দের আবেদন)
           </button>
-          <button type="button" id="roleChildBtn" class="btn-role-tab active" title="সন্তানের জন্ম নিবন্ধনের জন্য যদি পিতার NID দেন">
+          <button type="button" id="roleChildBtn" class="btn-role-tab" title="সন্তানের জন্ম নিবন্ধনের জন্য যদি পিতার NID দেন">
             👶 পিতার NID (সন্তানের নতুন আবেদন)
           </button>
         </div>
@@ -218,6 +218,7 @@
             <div class="field-col">
               <label>লিঙ্গ (Gender):</label>
               <select id="personGender" class="input-sm">
+                <option value="" selected>নথিতে উল্লেখ নেই</option>
                 <option value="MALE">পুরুষ (Male)</option>
                 <option value="FEMALE">মহিলা (Female)</option>
                 <option value="THIRD_GENDER">তৃতীয় লিঙ্গ (Other)</option>
@@ -226,6 +227,7 @@
             <div class="field-col" id="birthOrderCol">
               <label>সন্তানের ক্রম (Order):</label>
               <select id="personBirthOrder" class="input-sm">
+                <option value="" selected>উল্লেখ নেই</option>
                 <option value="1">১</option>
                 <option value="2">২</option>
                 <option value="3">৩</option>
@@ -238,12 +240,12 @@
       </div>
 
       <!-- Parents Details -->
-      <div class="accordion-item open" id="parentsAccordion">
+      <div class="accordion-item" id="parentsAccordion">
         <div class="accordion-header">
-          <span class="acc-title">👨‍👩‍👧 পিতা ও মাতার তথ্য (Parents)</span>
+          <span class="acc-title">👨‍👩‍👧 পিতা ও মাতার তথ্য (ঐচ্ছিক)</span>
           <span class="acc-toggle">▼</span>
         </div>
-        <div class="accordion-body">
+        <div class="accordion-body" style="display: none;">
           <!-- Father -->
           <div class="sub-block-title">পিতার তথ্য (Father)</div>
           <div class="field-row">
@@ -355,7 +357,7 @@
       <!-- Applicant / OTP Contact -->
       <div class="accordion-item" id="contactAccordion">
         <div class="accordion-header">
-          <span class="acc-title">📱 আবেদনকারী ও মোবাইল নম্বর (OTP)</span>
+          <span class="acc-title">📱 আবেদনকারী ও মোবাইল নম্বর (ঐচ্ছিক)</span>
           <span class="acc-toggle">▶</span>
         </div>
         <div class="accordion-body" style="display: none;">
@@ -363,6 +365,7 @@
             <div class="field-col">
               <label>সম্পর্ক (Relation):</label>
               <select id="applicantRelation" class="input-sm">
+                <option value="" selected>উল্লেখ নেই / প্রয়োজন হলে পরে দিন</option>
                 <option value="FATHER">পিতা (Father)</option>
                 <option value="MOTHER">মাতা (Mother)</option>
                 <option value="SELF">নিজ (Self)</option>
