@@ -38,7 +38,10 @@ test('sends API key in header, preserves image MIME, and falls back after quota 
           content: {
             parts: [{ text: JSON.stringify({
               mode: 'new',
-              person: { nameBn: 'পরীক্ষা', gender: '' }
+              person: { nameBn: 'পরীক্ষা', gender: '' },
+              father: { nameBn: 'মোঃ আব্দুল করিম', nameEn: 'MD ABDUL KARIM' },
+              mother: { nameBn: 'মোছাঃ রহিমা বেগম', nameEn: 'MOSAMMAT RAHIMA BEGUM' },
+              applicant: { nid: '1234567890', relation: '', mobile: '' }
             }) }]
           }
         }]
@@ -62,6 +65,9 @@ test('sends API key in header, preserves image MIME, and falls back after quota 
     const sent = JSON.parse(calls[0].options.body);
     assert.equal(sent.contents[0].parts[1].inlineData.mimeType, 'image/png');
     assert.equal(result.person.nameBn, 'পরীক্ষা');
+    assert.equal(result.father.nameEn, 'MD ABDUL KARIM');
+    assert.equal(result.mother.nameEn, 'MOSAMMAT RAHIMA BEGUM');
+    assert.equal(result.applicant.nid, '1234567890');
   } finally {
     global.fetch = originalFetch;
   }
