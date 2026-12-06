@@ -679,6 +679,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  // Normalize Bengali numerals and remove visual separators from an extracted applicant NID.
+  function normalizeApplicantNid(value) {
+    return String(value || '')
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .replace(/[^0-9]/g, '');
+  }
+
   // 6. Populate Form Review Fields
   function populateFormWithData(d) {
     if (!d) return;
@@ -709,14 +716,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Father
     if (d.father) {
       fatherNameBn.value = d.father.nameBn || '';
-      fatherNameEn.value = (d.father.nameEn || '').replace(/\./g, ' ').trim();
+      fatherNameEn.value = String(d.father.nameEn || d.father.nameEnglish || d.father.englishName || '').replace(/\./g, ' ').trim().toUpperCase();
       fatherBrn.value = d.father.brn || '';
     }
 
     // Mother
     if (d.mother) {
       motherNameBn.value = d.mother.nameBn || '';
-      motherNameEn.value = (d.mother.nameEn || '').replace(/\./g, ' ').trim();
+      motherNameEn.value = String(d.mother.nameEn || d.mother.nameEnglish || d.mother.englishName || '').replace(/\./g, ' ').trim().toUpperCase();
       motherBrn.value = d.mother.brn || '';
     }
 
@@ -744,7 +751,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (r.includes('নিজ') || r.includes('SELF')) applicantRelation.value = 'SELF';
         else applicantRelation.value = 'GUARDIAN';
       }
-      if (d.applicant.nid) applicantNid.value = d.applicant.nid;
+      applicantNid.value = normalizeApplicantNid(d.applicant.nid || d.applicant.nidNumber || d.applicant.nidNo || d.applicant.nationalId || d.applicant.nationalIdNumber || '');
       if (d.applicant.mobile) applicantPhone.value = d.applicant.mobile;
     }
 
