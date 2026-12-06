@@ -119,3 +119,67 @@ test('correction prompt leaves applicant details blank unless supplied', () => {
   assert.match(prompt, /Applicant details are OPTIONAL/);
   assert.match(prompt, /"relation": ""/);
 });
+
+test('focused vision pass recovers missing applicant NID and parent English names', async () => {
+  const originalFetch = global.fetch;
+  const calls = [];
+  const response = (value) => ({
+    ok: true,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] })
+  });
+
+  global.fetch = async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (calls.length === 1) {
+      return response({
+        mode: 'new',
+        person: { nameBn: 'পরীক্ষা', dob: '1990-01-01' },
+        father: { nameBn: 'মোঃ আব্দুল করিম', nameEn: '' },
+        mother: { nameBn: 'মোছাঃ রহিমা বেগম', nameEn: '' },
+        applicant: { nid: '' }
+      });
+    }
+    return response({
+      applicantNid: '১২৩৪৫৬৭৮৯০',
+      fatherNameEn: 'MD ABDUL KARIM',
+      motherNameEn: 'MOSAMMAT RAHIMA BEGUM'
+    });
+  };
+
+  try {
+    const client = new GeminiClient('test-secret');
+    const result = await client.extractDocuments([{
+      base64: 'data:image/jpeg;base64,aGVsbG8=',
+      mimeType: 'image/jpeg'
+    }]);
+
+    assert.equal(calls.length, 2);
+    const focusedPayload = JSON.parse(calls[1].options.body);
+    assert.match(focusedPayload.contents[0].parts[0].text, /APPLICANT NID NUMBER/);
+    assert.equal(focusedPayload.contents[0].parts[1].inlineData.data, 'aGVsbG8=');
+    assert.equal(result.applicant.nid, '1234567890');
+    assert.equal(result.father.nameEn, 'MD ABDUL KARIM');
+    assert.equal(result.mother.nameEn, 'MOSAMMAT RAHIMA BEGUM');
+    assert.equal(result.father.nationality, 'Bangladeshi');
+    assert.equal(result.mother.nationality, 'Bangladeshi');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('NID normalization accepts Bengali digits and rejects non-standard lengths', () => {
+  const client = new GeminiClient('test-key');
+  assert.equal(client.normalizeNidNumber(' ১২৩৪৫৬৭৮৯০ '), '1234567890');
+  assert.equal(client.normalizeNidNumber('১২৩৪৫৬৭৮'), '');
+});
+
+test('focused extraction is explicitly requested when the first result misses critical fields', () => {
+  const client = new GeminiClient('test-key');
+  const prompt = client.buildCriticalFieldsPrompt({
+    father: { nameBn: 'মোঃ আব্দুল করিম' },
+    mother: { nameBn: 'রহিমা বেগম' }
+  });
+  assert.match(prompt, /NID NUMBER \(highest priority\)/);
+  assert.match(prompt, /father="মোঃ আব্দুল করিম"/);
+  assert.match(prompt, /mother="রহিমা বেগম"/);
+});
