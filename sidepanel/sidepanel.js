@@ -660,6 +660,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       recordDiagnosticEvent('extraction_completed', {
         model: client.modelName,
         personNidFound: Boolean(result.person?.nid || result.applicant?.nid),
+        personNidReviewFieldPopulated: Boolean(personNid.value),
+        personNidConflict: Boolean(result.extractionDiagnostics?.applicantNidConflict),
+        personNidStatus: result.extractionDiagnostics?.personNidStatus || result.extractionDiagnostics?.applicantNidStatus || 'unknown',
+        birthOrderAcceptedWithEvidence: Boolean(result.person?.birthOrder && result.person?.birthOrderEvidence),
         fatherEnglishFound: Boolean(result.father?.nameEn),
         motherEnglishFound: Boolean(result.mother?.nameEn),
         criticalPassFailed: result.extractionDiagnostics?.criticalPass === 'failed'
@@ -693,6 +697,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     return String(value || '')
       .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
       .replace(/[^0-9]/g, '');
+  }
+
+  function normalizeRepeatedAreaName(value) {
+    let text = String(value || '').replace(/\\s+/g, ' ').trim();
+    if (!text) return '';
+    const canonical = (part) => part.toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]/gu, '');
+    const seenParts = [];
+    for (const part of text.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean)) {
+      if (!seenParts.length || canonical(seenParts[seenParts.length - 1]) !== canonical(part)) seenParts.push(part);
+    }
+    text = seenParts.join(', ');
+    let tokens = text.split(/\\s+/);
+    while (tokens.length > 1 && tokens.length % 2 === 0) {
+      const half = tokens.length / 2;
+      const first = tokens.slice(0, half).map(canonical).join('|');
+      const second = tokens.slice(half).map(canonical).join('|');
+      if (first !== second) break;
+      tokens = tokens.slice(0, half);
+    }
+    return tokens.join(' ');
   }
 
   // 6. Populate Form Review Fields
@@ -729,7 +753,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           personGender.value = 'MALE';
         }
       }
-      if (d.person.birthOrder) personBirthOrder.value = String(d.person.birthOrder);
+      personBirthOrder.value = d.person.birthOrder ? String(d.person.birthOrder) : '';
     }
 
     // Father
@@ -757,8 +781,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       addrPostalCode.value = addr.postalCode || '';
       addrPostOfcBn.value = addr.postOfficeBn || '';
       addrPostOfcEn.value = addr.postOfficeEn || '';
-      addrVillageBn.value = addr.villageBn || '';
-      addrVillageEn.value = addr.villageEn || '';
+      addrVillageBn.value = normalizeRepeatedAreaName(addr.villageBn || '');
+      addrVillageEn.value = normalizeRepeatedAreaName(addr.villageEn || '');
     }
 
     // Contact
@@ -946,8 +970,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         postalCode: addrPostalCode.value.trim(),
         postOfcBn: addrPostOfcBn.value.trim(),
         postOfcEn: addrPostOfcEn.value.trim(),
-        villageBn: addrVillageBn.value.trim(),
-        villageEn: addrVillageEn.value.trim(),
+        villageBn: normalizeRepeatedAreaName(addrVillageBn.value),
+        villageEn: normalizeRepeatedAreaName(addrVillageEn.value),
         houseRoadBn: '',
         houseRoadEn: ''
       },
