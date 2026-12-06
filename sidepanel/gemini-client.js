@@ -256,6 +256,7 @@ Return strictly valid JSON:
     { "fieldKey": "...", "fieldLabel": "...", "newValue": "...", "reason": "ভুল লিপিবদ্ধ করা হইয়াছিল" }
   ],
   "applicant": {
+    "nid": "NID number printed on the applicant's own NID, digits only; otherwise empty",
     "relation": "",
     "mobile": ""
   }
@@ -283,8 +284,9 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
      * person.nameEn = Cardholder's English name from "Name:" line (ALL-CAPS, no dots).
      * person.dob = Cardholder's Date of Birth in YYYY-MM-DD.
      * person.gender = the explicit value printed on the document, if available; otherwise "" (do not infer from a photo, name, or title).
-     * Parent names printed on the NID may be extracted as OPTIONAL reference data, but are not required for the registrant's extraction.
-     * Do not require a separate father/mother document or an applicant document.
+     * Father and mother names printed on the applicant's NID may be extracted as optional name references.
+     * The applicant's NID number belongs in applicant.nid, never father.nid or mother.nid.
+     * Do not request or extract separate father/mother NID numbers.
 
 3. If BOTH a child's document (EPI card or hospital birth slip) AND an adult's NID are attached:
    - Child's details go to person (name, dob, gender).
@@ -292,8 +294,10 @@ CRITICAL BANGLADESH NATIONAL ID (NID) FIELD MAPPING RULES:
    - Do not infer applicant relation or require applicant details.
 
 4. OPTIONAL DATA RULES:
-   - Father, mother, applicant relation, mobile number, and birth order are not prerequisites for document extraction.
-   - Do not ask for separate father/mother/applicant documents. Use only information present in the supplied documents.
+   - Father/mother NID numbers are not required and must always be returned as empty strings.
+   - The applicant's own NID number is the only NID number to extract; put it in applicant.nid.
+   - Father/mother names and BRNs, applicant relation, mobile number, and birth order are optional.
+   - Do not ask for separate father/mother documents. Use only information present in the supplied documents.
    - If any of these details are absent, leave the corresponding JSON value empty. Never fabricate them.
    - Do not let missing optional details prevent returning the registrant's available name, DOB, gender, or address.
 5. CITY CORPORATION & ADDRESS RULES:
@@ -323,14 +327,12 @@ Return strictly valid JSON matching this schema:
   "father": {
     "nameBn": "",
     "nameEn": "",
-    "nid": "",
     "brn": "",
     "nationality": ""
   },
   "mother": {
     "nameBn": "",
     "nameEn": "",
-    "nid": "",
     "brn": "",
     "nationality": ""
   },
