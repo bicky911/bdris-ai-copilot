@@ -210,10 +210,10 @@ Return exactly:
       let nidStatus = firstPassNid ? 'first-pass-only' : 'not-found';
       let nidConflict = false;
       let criticalPassFailed = false;
-      // Always run a focused second visual pass for new registrations. A non-empty
-      // first-pass value can still be the wrong number, as the feedback report showed.
-      try {
-        if (onStatus) onStatus('NID নম্বর ও বাবা-মায়ের নাম দ্বিতীয়বার যাচাই করা হচ্ছে...');
+      // Spend the additional Gemini request only when a critical field is missing.
+      if (!firstPassNid || missingParentEnglish || missingParentNames) {
+        try {
+          if (onStatus) onStatus('NID নম্বর ও বাবা-মায়ের নাম দ্বিতীয়বার যাচাই করা হচ্ছে...');
         const focused = await this.extractCriticalApplicantAndParentFields(imagesBase64, parsedResult, onStatus);
         const focusedNid = this.normalizeNidNumber(focused.personNid || focused.applicantNid || focused.nid || focused.nidNumber);
 
@@ -241,6 +241,8 @@ Return exactly:
           criticalPass: 'failed',
           message: String(error.message || error).slice(0, 180)
         };
+      } else {
+        parsedResult.person.nid = firstPassNid;
       }
 
       parsedResult.father.nationality = 'Bangladeshi';
