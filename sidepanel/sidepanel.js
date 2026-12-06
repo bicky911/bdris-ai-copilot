@@ -623,6 +623,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const aiStatusText = document.getElementById('aiStatusText');
+    recordDiagnosticEvent('extraction_started', { mode: currentMode, fileCount: uploadedFiles.length });
     extractAiBtn.disabled = true;
     aiSpinner.style.display = 'block';
     if (aiStatusText) {
@@ -656,6 +657,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       );
       extractedData = result;
+      recordDiagnosticEvent('extraction_completed', {
+        model: client.modelName,
+        applicantNidFound: Boolean(result.applicant?.nid),
+        fatherEnglishFound: Boolean(result.father?.nameEn),
+        motherEnglishFound: Boolean(result.mother?.nameEn),
+        criticalPassFailed: result.extractionDiagnostics?.criticalPass === 'failed'
+      });
 
       populateFormWithData(result);
 
@@ -667,6 +675,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       dataSection.scrollIntoView({ behavior: 'smooth' });
     } catch (err) {
       console.error('AI Extraction Error:', err);
+      recordDiagnosticEvent('extraction_failed', { error: sanitizeDiagnosticText(err.message) });
       alert(`তথ্য এক্সট্র্যাক্ট করতে সমস্যা হয়েছে:\n${err.message}`);
     } finally {
       clearInterval(timerInterval);
@@ -1094,11 +1103,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         payload: { ...payload, files: filesToAttach }
       }, currentMode);
       if (response?.success) {
+        recordDiagnosticEvent('autofill_completed', { section });
         showToast(`✓ ${response.message || 'অটোফিল সফল হয়েছে!'}`);
       } else {
+        recordDiagnosticEvent('autofill_failed', { section, error: sanitizeDiagnosticText(response?.error) });
         alert(`অটোফিল ব্যর্থ হয়েছে: ${response?.error || 'অজানা ত্রুটি'}`);
       }
     } catch (error) {
+      recordDiagnosticEvent('autofill_connection_failed', { section, error: sanitizeDiagnosticText(error.message) });
       alert(`অটোফিল সংযোগ ত্রুটি: ${error.message}`);
     }
   }
@@ -1150,6 +1162,92 @@ document.addEventListener('DOMContentLoaded', async () => {
   const guidedAutofillBtn = document.getElementById('guidedAutofillBtn');
   const stopGuidedAutofillBtn = document.getElementById('stopGuidedAutofillBtn');
   const guidedAutofillStatus = document.getElementById('guidedAutofillStatus');
+
+  // Store only non-sensitive event summaries; never store applicant fields or document data.
+  function sanitizeDiagnosticText(value) {
+    return String(value || '')
+      .replace(/AIza[A-Za-z0-9_-]{20,}/g, '[REDACTED API KEY]')
+      .replace(/\\b\\d{7,17}\\b/g, '[REDACTED NUMBER]')
+      .replace(/\\s+/g, ' ')
+      .slice(0, 180);
+  }
+
+  function recordDiagnosticEvent(type, details = {}) {
+    const event = {
+      at: new Date().toISOString(),
+      type,
+      ...details
+    };
+    chrome.storage.local.get(['bdrisDiagnosticEvents'], (result) => {
+      const events = Array.isArray(result.bdrisDiagnosticEvents) ? result.bdrisDiagnosticEvents : [];
+      events.push(event);
+      chrome.storage.local.set({ bdrisDiagnosticEvents: events.slice(-15) });
+    });
+  }
+
+  const feedbackOptions = document.getElementById('feedbackOptions');
+  const feedbackNote = document.getElementById('feedbackNote');
+  const downloadFeedbackBtn = document.getElementById('downloadFeedbackBtn');
+  const feedbackStatus = document.getElementById('feedbackStatus');
+
+  if (feedbackOptions) {
+    feedbackOptions.querySelectorAll('[data-feedback]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const selected = button.getAttribute('aria-pressed') === 'true';
+        button.setAttribute('aria-pressed', selected ? 'false' : 'true');
+      });
+    });
+  }
+
+  if (downloadFeedbackBtn) {
+    downloadFeedbackBtn.addEventListener('click', () => {
+      const selectedIssues = feedbackOptions
+        ? Array.from(feedbackOptions.querySelectorAll('[data-feedback][aria-pressed="true"]'))
+          .map((button) => button.dataset.feedback)
+        : [];
+      const note = sanitizeDiagnosticText(feedbackNote?.value || '');
+      if (!selectedIssues.length && !note) {
+        if (feedbackStatus) feedbackStatus.textContent = 'উপরের একটি বা একাধিক অপশনে ট্যাপ করুন। কিছু লিখতে হবে না।';
+        return;
+      }
+
+      downloadFeedbackBtn.disabled = true;
+      chrome.storage.local.get(['bdrisDiagnosticEvents'], (result) => {
+        const manifest = chrome.runtime.getManifest();
+        const report = {
+          reportType: 'BDRIS AI Co-Pilot feedback',
+          schemaVersion: 1,
+          createdAt: new Date().toISOString(),
+          extensionVersion: manifest.version,
+          feedback: {
+            selectedIssues,
+            optionalNote: note
+          },
+          context: {
+            mode: currentMode,
+            model: settings.model || 'default',
+            uploadedDocumentCount: uploadedFiles.length,
+            portalTabDetected: /BDRIS/i.test(portalStatusText?.textContent || ''),
+            browser: navigator.userAgent
+          },
+          recentEvents: (Array.isArray(result.bdrisDiagnosticEvents) ? result.bdrisDiagnosticEvents : []).slice(-15),
+          privacy: {
+            includesDocumentImages: false,
+            includesDocumentFilenames: false,
+            includesApplicantFormValues: false,
+            includesNidOrPhoneNumbers: false,
+            includesApiKey: false,
+            transmission: 'local download only; not sent automatically'
+          }
+        };
+        const date = new Date().toISOString().slice(0, 10);
+        downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
+          `BDRIS-feedback-${date}.json`);
+        downloadFeedbackBtn.disabled = false;
+        if (feedbackStatus) feedbackStatus.textContent = 'Report তৈরি হয়েছে। এই JSON ফাইলটি ChatGPT চ্যাটে attach করুন—আবার লিখে ব্যাখ্যা করার দরকার নেই।';
+      });
+    });
+  }
 
   if (guidedAutofillBtn) guidedAutofillBtn.addEventListener('click', startGuidedAutofill);
   if (stopGuidedAutofillBtn) stopGuidedAutofillBtn.addEventListener('click', stopGuidedAutofill);
