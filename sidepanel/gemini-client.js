@@ -70,7 +70,7 @@ class GeminiClient {
     const candidate = (data.candidates?.[0]?.content?.parts || [])
       .map((part) => typeof part.text === 'string' ? part.text : '')
       .filter(Boolean)
-      .join('\\n');
+      .join('\n');
     if (!candidate) {
       const reason = data.promptFeedback?.blockReason;
       throw new Error(reason ? `Gemini অনুরোধটি ব্লক করেছে: ${reason}` : 'Gemini থেকে কোনো পাঠযোগ্য তথ্য পাওয়া যায়নি।');
@@ -78,7 +78,7 @@ class GeminiClient {
     try {
       return JSON.parse(candidate);
     } catch {
-      const match = candidate.match(/\\{[\\s\\S]*\\}/);
+      const match = candidate.match(/\{[\s\S]*\}/);
       if (match) return JSON.parse(match[0]);
       const cleaned = candidate.replace(/```json/g, '').replace(/```/g, '').trim();
       return JSON.parse(cleaned);
@@ -96,7 +96,7 @@ class GeminiClient {
     const parts = [{ text: this.buildCriticalFieldsPrompt(parsedResult) }];
     for (const image of imagesBase64) {
       const raw = image.base64 || image.dataUrl || (typeof image === 'string' ? image : '');
-      const data = String(raw || '').replace(/^data:image\\/[a-zA-Z+]+;base64,/, '');
+      const data = String(raw || '').replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
       if (!data) continue;
       parts.push({ inlineData: { mimeType: image.mimeType || 'image/jpeg', data } });
     }
