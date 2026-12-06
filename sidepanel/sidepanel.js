@@ -1312,7 +1312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? Array.from(feedbackOptions.querySelectorAll('[data-feedback][aria-pressed="true"]'))
           .map((button) => button.dataset.feedback)
         : [];
-      selectedIssues.forEach((issue) => memoryEngine.recordIssue(issue));
+      // Feedback is stored only after the operator explicitly chooses Remember.
       const note = sanitizeDiagnosticText(feedbackNote?.value || '');
       if (!selectedIssues.length && !note) {
         if (feedbackStatus) feedbackStatus.textContent = 'উপরের একটি বা একাধিক অপশনে ট্যাপ করুন। কিছু লিখতে হবে না।';
