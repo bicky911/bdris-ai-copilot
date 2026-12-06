@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BDRIS AI Co-Pilot (জন্ম নিবন্ধন সহকারী)",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "AI-powered co-pilot for automated form filling, document extraction, and image compression on bdris.gov.bd",
   "icons": {
     "16": "icons/icon16.png",
