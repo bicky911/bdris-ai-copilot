@@ -526,11 +526,12 @@
       selectOption('#gender', p.gender);
     }
 
-    // Never carry a guessed/default birth order. Keep the field blank without evidence.
-    if (p.birthOrder !== undefined && p.birthOrder !== null && String(p.birthOrder).trim() !== '') {
-      selectOption('#thChild', String(p.birthOrder));
-    } else {
+    // Operator-confirmed default: select the second-child option from the BDRIS dropdown.
+    // Do not trust Gemini to guess birth order; this fixed workflow preference overrides it.
+    const birthOrderSelected = selectSecondChildOption('#thChild');
+    if (!birthOrderSelected) {
       clearSelectToPlaceholder('#thChild');
+      console.warn('[BDRIS AI Co-Pilot] Could not uniquely identify the second-child option in #thChild.');
     }
 
     // Cascading Location Dropdowns (Birthplace)
@@ -1006,6 +1007,37 @@
     el.dispatchEvent(new Event('blur', { bubbles: true }));
 
     highlightElement(el);
+  }
+
+  function selectSecondChildOption(selectorOrEl) {
+    const el = typeof selectorOrEl === 'string' ? document.querySelector(selectorOrEl) : selectorOrEl;
+    if (!el || !el.options) return false;
+
+    const normalize = (value) => String(value || '')
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .toLowerCase()
+      .replace(/[^0-9a-z\u0980-\u09FF]/g, '');
+
+    const matches = [];
+    for (let i = 0; i < el.options.length; i++) {
+      const option = el.options[i];
+      if (!option.value || option.value === '-1' || option.disabled) continue;
+      const value = normalize(option.value);
+      const label = normalize(option.text);
+      const exactSecond = value === '2' || label === '2' || label === '2nd' || label === 'second';
+      const ordinalSecond = /(?:^|[^0-9])2(?:য়|য়|তম|নং|নম্বর|nd)(?:$|[^0-9a-z\u0980-\u09FF])/.test(
+        String(option.text || '').replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit))).toLowerCase()
+      ) || label.includes('দ্বিতীয়') || label.includes('দ্বিতীয়') || label.includes('2য়সন্তান') || label.includes('2য়সন্তান');
+      if (exactSecond || ordinalSecond) matches.push(i);
+    }
+
+    if (matches.length !== 1) return false;
+    el.selectedIndex = matches[0];
+    el.value = el.options[matches[0]].value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    highlightElement(el);
+    return true;
   }
 
   function selectOption(selectorOrEl, value) {
