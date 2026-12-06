@@ -52,6 +52,8 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 
 ## Persistent operator memory
 
+- Birth-order preference: for new registration, the extension selects the **second child (২য়)** option from the visible BDRIS dropdown; this operator-confirmed default does not depend on Gemini extraction.
+
 The BDRIS Memory Engine stores operator-approved workflow rules and privacy-safe issue categories in `chrome.storage.local` on this browser profile. Gemini receives only the relevant verified rules for the current workflow, plus recent issue categories explicitly saved by the operator as warnings. Issue patterns are never treated as verified instructions.
 
 The initial verified rules cover the applicant NID destination (Person to be Registered, step 2), removing exact duplicate village/para names, Bangladesh nationality for both parents when the dropdown match is unambiguous, human control of CAPTCHA/OTP/final submission, and review before form filling. The operator can remove saved rules from the Memory panel. No applicant names, NID numbers, phone numbers, document images or extracted application values are stored in memory.
