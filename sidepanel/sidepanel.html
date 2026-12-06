@@ -451,6 +451,18 @@
       </div>
     </div>
 
+    <!-- Persistent local memory: operator-approved rules and issue patterns -->
+    <section class="card memory-card" id="memoryCard">
+      <div class="section-header">
+        <h2>🧠 BDRIS Memory</h2>
+        <span class="badge-tag">শুধু এই ডিভাইসে</span>
+      </div>
+      <p class="feedback-hint">আপনার কাজের নিয়ম ও অনুমোদিত সংশোধন মনে রাখবে। আবেদনকারীর ব্যক্তিগত তথ্য এখানে সংরক্ষণ করা হয় না।</p>
+      <div id="memoryList" class="memory-list"></div>
+      <button type="button" id="rememberFeedbackBtn" class="btn btn-secondary btn-sm">নির্বাচিত সংশোধন মেমোরিতে রাখুন</button>
+      <p id="memoryStatus" class="feedback-status" aria-live="polite">Gemini পরেরবার প্রাসঙ্গিক নিয়মগুলো ব্যবহার করবে।</p>
+    </section>
+
     <!-- Quick Feedback: exports a privacy-safe diagnostic report for sharing in ChatGPT -->
     <section class="card feedback-card" id="feedbackCard">
       <div class="section-header">
@@ -483,7 +495,7 @@
 
   <!-- Scripts -->
   <script src="image-compressor.js"></script>
-  <script src="gemini-client.js"></script>
+  <script src="memory-engine.js"></script>\n  <script src="gemini-client.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>
