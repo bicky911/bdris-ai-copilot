@@ -36,8 +36,8 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 
 ## Workflow
 
-1. Click the extension icon from any browser tab. The side panel automatically opens or focuses the matching BDRIS application page in a tab; you do not need to navigate to BDRIS first.
-2. Add the document photos you already have. Separate father, mother, or applicant documents are not required by the extension.
+1. Click the extension icon from any browser tab. The extension automatically opens or focuses the matching BDRIS application page in a tab, even when you click it from another website tab; you do not need to navigate to BDRIS first.
+2. Add the document photos you already have. Only the applicant's own NID is used as an NID input; father/mother NID fields are intentionally omitted. Parent names and BRNs remain optional. A child application can use the child's EPI/birth document plus available parent details.
 3. Extract available data with Gemini. Parent details, applicant relation/mobile, and birth order are optional; absent values are left blank and do not block extraction or autofill.
 4. Review and correct every field against the original documents. Do not treat model output as verified fact.
 5. Use the ordinary **Autofill Active Step** button, or start **Guided Autofill** for a new application.
