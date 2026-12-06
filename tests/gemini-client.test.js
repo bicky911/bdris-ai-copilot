@@ -91,3 +91,19 @@ test('does not retry permanent API errors such as an invalid key', async () => {
     global.fetch = originalFetch;
   }
 });
+
+
+test('new-registration prompt treats parent and applicant data as optional', () => {
+  const client = new GeminiClient('test-key');
+  const prompt = client.buildPrompt('new', null);
+  assert.match(prompt, /Father, mother, applicant relation, mobile number, and birth order are not prerequisites/i);
+  assert.match(prompt, /Do not require an applicant document, relation, or mobile number/i);
+  assert.match(prompt, /"relation": ""/);
+});
+
+test('correction prompt leaves applicant details blank unless supplied', () => {
+  const client = new GeminiClient('test-key');
+  const prompt = client.buildPrompt('correction', null);
+  assert.match(prompt, /Applicant details are OPTIONAL/);
+  assert.match(prompt, /"relation": ""/);
+});
