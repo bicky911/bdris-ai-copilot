@@ -8,6 +8,7 @@ This is an **operator-assistance tool**, not an official BDRIS integration. Docu
 
 - Applicant NID extraction: reads the applicant's NID number from the supplied card images, including both sides when provided. Parent NID numbers are not requested or mapped.
 - Parent English names: copies printed English spellings where available; otherwise creates a best-effort Latin transliteration from the visible Bengali parent names. Verify transliterations against an official source.
+- Critical-field recovery: when the first Gemini response misses the applicant NID or parent names/English spellings, a second focused image-reading pass tries those fields separately. This conditional retry uses an additional Gemini API request.
 
 - Extract candidate names, dates, parent details, registration numbers and address details from NID, birth certificates, EPI cards and supporting documents.
 - Compress document photos before upload and reject files that remain above the configured size limit.
@@ -15,6 +16,8 @@ This is an **operator-assistance tool**, not an official BDRIS integration. Docu
 - Fill the current step of a new registration or correction form.
 - **Guided Autofill** for new registrations: after the operator starts it, the extension detects the known registration steps and fills each step as it becomes active. The operator still advances the official form manually.
 - Correction search assistance: fills BRN and date of birth, focuses and highlights the CAPTCHA answer field, and lets the operator press Enter to trigger search.
+- Parent nationality autofill: selects Bangladesh for both parents when the BDRIS nationality dropdown exposes an unambiguous Bangladesh option.
+- **Quick feedback**: tap one or more issue chips and download a JSON diagnostic report. No long explanation is required.
 
 ## Human-controlled checkpoints
 
@@ -47,6 +50,12 @@ Guided Autofill stops when it detects a CAPTCHA, OTP field, or an unknown form s
 6. Manually operate CAPTCHA and SMS OTP checkpoints, advance the official form, and verify all visible values.
 7. Complete the official submission yourself.
 
+## Feedback reports
+
+The feedback panel uses one-tap issue categories (NID extraction, parent English names, nationality, wrong values, autofill, portal launch, speed and suggestions). A short note is optional. Download the JSON report and attach it to the ChatGPT conversation to continue debugging without writing a long explanation.
+
+Reports stay on the operator's device until downloaded and shared manually. They contain extension/browser context and recent sanitized event summaries, but do not include applicant field values, NID/phone numbers, document images, filenames, page contents or the Gemini API key. No feedback is transmitted automatically.
+
 ## Development checks
 
 Run:
@@ -55,6 +64,6 @@ Run:
 npm test
 ```
 
-The tests exercise Gemini model selection, supported fallback behavior, API-key header handling, request parsing, applicant NID output, and parent English-name extraction instructions. CI also runs JavaScript syntax checks. They do not replace end-to-end testing against the live BDRIS website.
+The tests exercise Gemini model selection, supported fallback behavior, API-key header handling, JSON parsing, focused applicant-NID recovery, parent English-name transliteration instructions, and Bangladesh nationality defaults. CI also runs JavaScript syntax checks. They do not replace end-to-end testing against the live BDRIS website.
 
 BDRIS may change its forms, IDs, dropdown options or validation behavior. Re-test the extension whenever the portal changes.
