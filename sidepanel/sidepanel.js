@@ -755,6 +755,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (d.applicant.mobile) applicantPhone.value = d.applicant.mobile;
     }
 
+    // Reveal the applicant section when an NID number was extracted, so it is not hidden in a collapsed accordion.
+    if (applicantNid.value) {
+      const applicantAccordion = document.getElementById('contactAccordion');
+      const applicantBody = applicantAccordion?.querySelector('.accordion-body');
+      const applicantToggle = applicantAccordion?.querySelector('.acc-toggle');
+      if (applicantBody) applicantBody.style.display = 'block';
+      if (applicantToggle) applicantToggle.textContent = '▼';
+      applicantAccordion?.classList.add('open');
+    }
+
     // Never substitute a parent's name for the registrant's name.
     // The person fields must come from the registrant's own source document.
     if (personFirstNameBn.value || personLastNameBn.value || personFirstNameEn.value || personLastNameEn.value) {
