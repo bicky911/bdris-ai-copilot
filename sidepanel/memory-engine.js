@@ -19,7 +19,7 @@ class BDRISMemoryEngine {
     {
       id: 'dedupe-village-name',
       title: 'Do not duplicate village / para names',
-      instruction: 'Normalize exact repeated village or para names so the same name appears once. Do not remove different words or similar-but-not-identical place names.',
+      instruction: 'Normalize exact repeated village or para names so only one occurrence remains. Do not remove different words or similar-but-not-identical place names.',
       scope: 'all',
       status: 'verified',
       source: 'user-confirmed'
