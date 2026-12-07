@@ -1,13 +1,20 @@
 // BDRIS AI Co-Pilot - Background Service Worker
 
-// Enable native side panel opening on extension icon click
-chrome.runtime.onInstalled.addListener(() => {
-  if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+// Enable the side panel on every browser start as well as installation/update.
+// Opening the extension from any tab opens the panel; the panel then finds or launches
+// the BDRIS application tab automatically.
+function enableActionSidePanel() {
+  if (chrome.sidePanel?.setPanelBehavior) {
     chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
       .catch((error) => console.warn('Could not set side panel behavior:', error));
   }
+}
+enableActionSidePanel();
+chrome.runtime.onInstalled.addListener(() => {
+  enableActionSidePanel();
   console.log('BDRIS AI Co-Pilot installed successfully.');
 });
+chrome.runtime.onStartup.addListener(enableActionSidePanel);
 
 // Relay messages between Side Panel and Content Script
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

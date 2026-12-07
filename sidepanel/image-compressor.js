@@ -60,45 +60,49 @@ class ImageCompressor {
             canvas.width = width;
             canvas.height = height;
             const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Could not create image canvas');
 
             // Draw white background (ensures transparent PNGs convert cleanly to JPEG)
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, width, height);
             ctx.drawImage(img, 0, 0, width, height);
 
-            // Binary search / iterative quality adjustment to hit < maxSizeBytes
+            // Never label an oversized image as BDRIS-ready. Reduce quality first,
+            // then dimensions, and retain only a candidate that actually fits.
             let quality = 0.90;
-            let minQuality = 0.25;
+            const minQuality = 0.30;
             let bestBlob = null;
             let bestDataUrl = '';
 
-            for (let attempt = 0; attempt < 6; attempt++) {
+            for (let attempt = 0; attempt < 14; attempt++) {
               const dataUrl = canvas.toDataURL('image/jpeg', quality);
               const blob = await (await fetch(dataUrl)).blob();
 
               if (blob.size <= maxSizeBytes) {
                 bestBlob = blob;
                 bestDataUrl = dataUrl;
-                // If it's already comfortably under the limit, we're done
-                if (blob.size >= maxSizeBytes * 0.7 || quality >= 0.8) {
-                  break;
-                }
-                // Try slightly higher quality if there's lots of room
-                quality = Math.min(0.9, quality + 0.05);
-              } else {
-                // Too big, reduce quality
-                quality = Math.max(minQuality, quality - 0.15);
-                // If quality is already at floor, downscale dimensions
-                if (quality <= minQuality && attempt < 4) {
-                  canvas.width = Math.round(canvas.width * 0.8);
-                  canvas.height = Math.round(canvas.height * 0.8);
-                  ctx.fillStyle = '#FFFFFF';
-                  ctx.fillRect(0, 0, canvas.width, canvas.height);
-                  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                }
+                break;
               }
-              bestBlob = blob;
-              bestDataUrl = dataUrl;
+
+              if (quality > minQuality) {
+                quality = Math.max(minQuality, quality - 0.12);
+                continue;
+              }
+
+              const nextWidth = Math.max(1, Math.round(canvas.width * 0.8));
+              const nextHeight = Math.max(1, Math.round(canvas.height * 0.8));
+              if (nextWidth === canvas.width && nextHeight === canvas.height) break;
+
+              canvas.width = nextWidth;
+              canvas.height = nextHeight;
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              quality = 0.85;
+            }
+
+            if (!bestBlob || !bestDataUrl || bestBlob.size > maxSizeBytes) {
+              throw new Error('ছবিটি 2 MB-এর নিচে আনা যায়নি। কম রেজোলিউশনের ছবি ব্যবহার করুন।');
             }
 
             resolve({

@@ -7,6 +7,11 @@
 (() => {
   console.log('[BDRIS AI Co-Pilot] Content script active on:', window.location.href);
 
+  let guidedAutofillObserver = null;
+  let guidedAutofillPayload = null;
+  let guidedLastFilledStep = '';
+  let guidedAutofillBusy = false;
+
   // Bangladesh 64 Districts to Division Mapping
   const DISTRICT_TO_DIVISION = {
     // ঢাকা বিভাগ
@@ -73,6 +78,77 @@
       .trim();
   }
 
+
+  function normalizeRepeatedAreaName(value) {
+    let text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const canonical = (part) => part.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+    const parts = [];
+    for (const part of text.split(/[,;|]+/).map((item) => item.trim()).filter(Boolean)) {
+      if (!parts.length || canonical(parts[parts.length - 1]) !== canonical(part)) parts.push(part);
+    }
+    text = parts.join(', ');
+    let tokens = text.split(/\s+/);
+    while (tokens.length > 1 && tokens.length % 2 === 0) {
+      const half = tokens.length / 2;
+      if (tokens.slice(0, half).map(canonical).join('|') !== tokens.slice(half).map(canonical).join('|')) break;
+      tokens = tokens.slice(0, half);
+    }
+    return tokens.join(' ');
+  }
+
+  function findPersonNidInput() {
+    const step = document.querySelector('#signup-step-2');
+    if (!step) return null;
+
+    const direct = step.querySelector(
+      '#personNid, #personNidNo, #personNidNumber, #nidNo, #nationalIdNo, ' +
+      'input[name="person.nid"], input[name*="personNid" i], input[id*="personNid" i]'
+    );
+    if (direct) return direct;
+
+    const normalizeLabel = (value) => String(value || '').replace(/[\s:*：]/g, '').toLocaleLowerCase();
+    const labels = Array.from(step.querySelectorAll('label, .control-label, .form-label, .col-form-label'));
+    const labelPatterns = ['জাতীয়পরিচয়পত্রনম্বর', 'জাতীয়পরিচয়পত্রনম্বর', 'জাতীয়পরিচয়পত্রনং', 'জাতীয়পরিচয়পত্রনং', 'nidnumber', 'nidno'];
+
+    for (const label of labels) {
+      const labelText = normalizeLabel(label.textContent);
+      if (!labelPatterns.some((pattern) => labelText.includes(pattern))) continue;
+      if (label.htmlFor) {
+        const associated = document.getElementById(label.htmlFor);
+        if (associated && step.contains(associated)) return associated;
+      }
+      let container = label;
+      for (let depth = 0; depth < 4 && container && container !== step; depth++) {
+        const candidate = container.querySelector('input:not([type="hidden"]):not([type="button"]):not([type="submit"])');
+        if (candidate) return candidate;
+        container = container.parentElement;
+      }
+    }
+
+    const named = Array.from(step.querySelectorAll('input:not([type="hidden"])'))
+      .filter((input) => /nid|national.?id/i.test(input.id + ' ' + input.name + ' ' + input.placeholder));
+    return named.length === 1 ? named[0] : null;
+  }
+
+  function clearSelectToPlaceholder(selector) {
+    const select = document.querySelector(selector);
+    if (!select || !select.options) return false;
+    const options = Array.from(select.options);
+    const index = options.findIndex((option) => {
+      const value = String(option.value || '').trim();
+      const label = String(option.text || '').trim().toLowerCase();
+      return value === '' || value === '-1' ||
+        /^(?:--|choose|select|নির্বাচন|উল্লেখ নেই)/i.test(label);
+    });
+    if (index < 0) return false;
+    select.selectedIndex = index;
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    highlightElement(select);
+    return true;
+  }
+
   // Message listener for Side Panel commands
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'PING') {
@@ -89,6 +165,19 @@
         .then((result) => sendResponse({ success: true, message: result }))
         .catch((err) => sendResponse({ success: false, error: err.message }));
       return true; // Keep channel open for async response
+    }
+
+    if (message.action === 'START_GUIDED_AUTOFILL_BDRIS') {
+      startGuidedAutofill(message.payload)
+        .then((result) => sendResponse({ success: true, message: result }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
+
+    if (message.action === 'STOP_GUIDED_AUTOFILL_BDRIS') {
+      stopGuidedAutofill();
+      sendResponse({ success: true, message: 'Guided Autofill বন্ধ করা হয়েছে।' });
+      return;
     }
 
     if (message.action === 'ATTACH_FILES_BDRIS') {
@@ -125,6 +214,9 @@
         const f = filesToAttach[i];
         const resp = await fetch(f.dataUrl);
         const blob = await resp.blob();
+        if (blob.size > 2 * 1024 * 1024) {
+          throw new Error(`${f.name || 'ডকুমেন্ট'} 2 MB-এর বেশি। আবার কমপ্রেস করুন বা ছোট ছবি দিন।`);
+        }
         const fileObj = new File([blob], f.name || `document_${i + 1}.jpg`, {
           type: blob.type || 'image/jpeg',
           lastModified: Date.now()
@@ -142,6 +234,9 @@
         const f = filesToAttach[i];
         const resp = await fetch(f.dataUrl);
         const blob = await resp.blob();
+        if (blob.size > 2 * 1024 * 1024) {
+          throw new Error(`${f.name || 'ডকুমেন্ট'} 2 MB-এর বেশি। আবার কমপ্রেস করুন বা ছোট ছবি দিন।`);
+        }
         const fileObj = new File([blob], f.name || `document_${i + 1}.jpg`, {
           type: blob.type || 'image/jpeg',
           lastModified: Date.now()
@@ -160,9 +255,128 @@
     return `${attachedCount}টি ডকুমেন্ট সফলভাবে BDRIS ফর্মে সংযুক্ত হয়েছে!`;
   }
 
+  function getActiveFieldset() {
+    const active = document.querySelector('fieldset.active');
+    if (active) return active;
+    return Array.from(document.querySelectorAll('form fieldset, fieldset'))
+      .find((fieldset) => fieldset.offsetParent !== null) || null;
+  }
+
   function getActiveStepId() {
-    const activeFs = document.querySelector('fieldset.active') || document.querySelector('form fieldset');
-    return activeFs ? activeFs.id : 'unknown';
+    const activeFs = getActiveFieldset();
+    return activeFs?.id || 'unknown';
+  }
+
+  function notifyGuidedAutofill(message) {
+    try {
+      chrome.runtime.sendMessage({ action: 'GUIDED_AUTOFILL_STATUS', message });
+    } catch (error) {
+      console.debug('[BDRIS AI Co-Pilot] Status notification unavailable:', error);
+    }
+  }
+
+  async function startGuidedAutofill(payload) {
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('ফর্মের তথ্য পাওয়া যায়নি। আগে নথি থেকে তথ্য বের করুন।');
+    }
+    if (window.location.pathname.includes('/br/correction') || payload.mode === 'correction') {
+      throw new Error('Guided Autofill বর্তমানে নতুন জন্ম নিবন্ধনের জন্য। সংশোধনের জন্য আলাদা ধাপের অটোফিল ব্যবহার করুন।');
+    }
+
+    stopGuidedAutofill(true);
+    guidedAutofillPayload = payload;
+    guidedLastFilledStep = '';
+    guidedAutofillObserver = new MutationObserver(() => {
+      runGuidedAutofill().catch((error) => {
+        stopGuidedAutofill(true);
+        notifyGuidedAutofill(`অটোফিল বন্ধ হয়েছে: ${error.message}`);
+      });
+    });
+    guidedAutofillObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden']
+    });
+
+    await runGuidedAutofill();
+    return 'Guided Autofill চালু। প্রতিটি ধাপ পূরণের পর BDRIS-এর পরবর্তী ধাপ বাটন নিজে চাপুন।';
+  }
+
+  function stopGuidedAutofill(silent = false) {
+    if (guidedAutofillObserver) guidedAutofillObserver.disconnect();
+    guidedAutofillObserver = null;
+    guidedAutofillPayload = null;
+    guidedAutofillBusy = false;
+    guidedLastFilledStep = '';
+    if (!silent) notifyGuidedAutofill('Guided Autofill বন্ধ করা হয়েছে।');
+  }
+
+  function findHumanCheckpoint() {
+    const visible = (selector) => Array.from(document.querySelectorAll(selector))
+      .find((element) => element.offsetParent !== null && !element.disabled);
+    const captcha = visible('input[id*="captcha" i], input[name*="captcha" i], #captchaAns');
+    if (captcha) {
+      captcha.focus();
+      highlightElement(captcha);
+      return 'CAPTCHA পাওয়া গেছে। নিজে CAPTCHA লিখুন এবং BDRIS-এর নির্দেশনা অনুসরণ করুন।';
+    }
+    const otp = visible('input[id*="otp" i], input[name*="otp" i], input[autocomplete="one-time-code"]');
+    if (otp) return 'SMS OTP ধাপ পাওয়া গেছে। OTP নিজে লিখুন; Guided Autofill এখানে থেমেছে।';
+    return '';
+  }
+
+  async function runGuidedAutofill() {
+    if (!guidedAutofillPayload || guidedAutofillBusy) return;
+
+    const checkpoint = findHumanCheckpoint();
+    if (checkpoint) {
+      stopGuidedAutofill(true);
+      notifyGuidedAutofill(checkpoint);
+      return;
+    }
+
+    const stepId = getActiveStepId();
+    const supportedSteps = new Set([
+      'signup-step-1',
+      'signup-step-2',
+      'signup-step-3',
+      'signup-step-4',
+      'signup-step-5'
+    ]);
+
+    if (!supportedSteps.has(stepId)) {
+      if (stepId !== 'unknown') {
+        stopGuidedAutofill(true);
+        notifyGuidedAutofill('নতুন বা অচেনা BDRIS ধাপ শনাক্ত হয়েছে। নিরাপত্তার জন্য Guided Autofill থেমেছে।');
+      } else {
+        notifyGuidedAutofill('পরিচিত BDRIS ধাপ শনাক্ত হয়নি। নতুন আবেদন ফর্মের প্রথম ধাপে গিয়ে আবার শুরু করুন।');
+      }
+      return;
+    }
+    if (stepId === guidedLastFilledStep) return;
+
+    guidedAutofillBusy = true;
+    guidedLastFilledStep = stepId;
+    try {
+      const report = await handleAutofill('all', guidedAutofillPayload);
+      const stepNumber = stepId.replace('signup-step-', '');
+      notifyGuidedAutofill(`ধাপ ${stepNumber} পূরণ হয়েছে: ${report}। যাচাই করে BDRIS-এর পরবর্তী ধাপ বাটন চাপুন।`);
+    } catch (error) {
+      guidedLastFilledStep = '';
+      stopGuidedAutofill(true);
+      throw error;
+    } finally {
+      guidedAutofillBusy = false;
+      if (guidedAutofillPayload) {
+        setTimeout(() => {
+          runGuidedAutofill().catch((error) => {
+            stopGuidedAutofill(true);
+            notifyGuidedAutofill(`অটোফিল বন্ধ হয়েছে: ${error.message}`);
+          });
+        }, 0);
+      }
+    }
   }
 
   // Master Autofill Dispatcher
@@ -174,7 +388,7 @@
     }
 
     let report = [];
-    const activeFieldset = document.querySelector('fieldset.active');
+    const activeFieldset = getActiveFieldset();
     const stepId = activeFieldset ? activeFieldset.id : '';
 
     if (section === 'all') {
@@ -182,8 +396,9 @@
         await fillOfficeStep1(data);
         report.push('ধাপ ১ (অফিস)');
       } else if (stepId === 'signup-step-2' || document.querySelector('#signup-step-2.active')) {
-        await fillPersonStep2(data);
+        const personStep = await fillPersonStep2(data);
         report.push('ধাপ ২ (ব্যক্তি ও জন্মস্থান)');
+        if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
       } else if (stepId === 'signup-step-3' || document.querySelector('#signup-step-3.active')) {
         await fillParentsStep3(data);
         report.push('ধাপ ৩ (পিতা-মাতা)');
@@ -196,7 +411,8 @@
       } else {
         // Fallback: fill visible controls
         await fillOfficeStep1(data);
-        await fillPersonStep2(data);
+        const personStep = await fillPersonStep2(data);
+        if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
         await fillParentsStep3(data);
         await fillAddressStep4(data);
         await fillContactStep5(data);
@@ -208,10 +424,12 @@
           await fillOfficeStep1(data);
           report.push('ধাপ ১ (অফিস ও ঠিকানা টাইপ)');
           break;
-        case 'person':
-          await fillPersonStep2(data);
+        case 'person': {
+          const personStep = await fillPersonStep2(data);
           report.push('ধাপ ২ (ব্যক্তির তথ্য ও জন্মস্থান)');
+          if (personStep?.personNidMissing) report.push('⚠ নিবন্ধনাধীন ব্যক্তির NID ঘর পাওয়া যায়নি');
           break;
+        }
         case 'parents':
           await fillParentsStep3(data);
           report.push('ধাপ ৩ (পিতা ও মাতার বিবরণ)');
@@ -263,11 +481,11 @@
       lnEn = parts.slice(1).join(' ');
     }
 
-    // Set Person Names
-    setInputValue('#personFirstNameBn', toCleanBanglaName(fnBn));
-    setInputValue('#personLastNameBn', toCleanBanglaName(lnBn));
-    setInputValue('#personFirstNameEn', fnEn);
-    setInputValue('#personLastNameEn', lnEn);
+    // Only populate name parts actually present in the source/review data.
+    if (fnBn) setInputValue('#personFirstNameBn', toCleanBanglaName(fnBn));
+    if (lnBn) setInputValue('#personLastNameBn', toCleanBanglaName(lnBn));
+    if (fnEn) setInputValue('#personFirstNameEn', fnEn);
+    if (lnEn) setInputValue('#personLastNameEn', lnEn);
 
     // Date of Birth (format: DD/MM/YYYY)
     if (p.dob) {
@@ -291,19 +509,39 @@
       setTimeout(dismissModal, 1200);
     }
 
+    // NID belongs in BDRIS step 2: the Person to be Registered section.
+    let nidInputFound = !p.nid;
+    if (p.nid) {
+      const nidInput = findPersonNidInput();
+      if (nidInput) {
+        setInputValue(nidInput, p.nid);
+        nidInputFound = String(nidInput.value || '') === String(p.nid);
+      } else {
+        console.warn('[BDRIS AI Co-Pilot] Person NID field not found by its official label in step 2.');
+      }
+    }
+
     // Gender (case-insensitive)
     if (p.gender) {
       selectOption('#gender', p.gender);
     }
 
-    // Birth Order (defaults to '1' if not specified to prevent validation block)
-    const birthOrderVal = p.birthOrder ? String(p.birthOrder) : '1';
-    selectOption('#thChild', birthOrderVal);
+    // Operator-confirmed default: select the second-child option from the BDRIS dropdown.
+    // Do not trust Gemini to guess birth order; this fixed workflow preference overrides it.
+    const birthOrderSelected = selectSecondChildOption('#thChild');
+    if (!birthOrderSelected) {
+      clearSelectToPlaceholder('#thChild');
+      console.warn('[BDRIS AI Co-Pilot] Could not uniquely identify the second-child option in #thChild.');
+    }
 
     // Cascading Location Dropdowns (Birthplace)
     if (addr.division || addr.district || addr.upazila) {
       await fillCascadingGeoLocation('birthPlace', addr);
     }
+
+    // Remove duplicate village/area phrases before populating the address controls.
+    const villageBn = normalizeRepeatedAreaName(addr.villageBn || '');
+    const villageEn = normalizeRepeatedAreaName(addr.villageEn || '');
 
     // Birthplace Address Text Inputs (with postal code)
     let postalEn = toEnglishDigits(addr.postalCode || '').replace(/[^0-9]/g, '');
@@ -321,14 +559,14 @@
 
     setInputValue('#birthPlacePostOfc', poBn);
     setInputValue('#birthPlacePostOfcEn', poEn);
-    setInputValue('#birthPlaceVilAreaTownBn', addr.villageBn || '');
-    setInputValue('#birthPlaceVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
+    setInputValue('#birthPlaceVilAreaTownBn', villageBn);
+    setInputValue('#birthPlaceVilAreaTownEn', toCleanEnglishText(villageEn).toUpperCase());
 
     // User Instruction: Never fill "বাসা ও সড়ক (নাম, নম্বর)" - keep blank
-    setInputValue('#birthPlaceHouseRoadBn', '');
-    setInputValue('#birthPlaceHouseRoadEn', '');
+    setInputValue('#birthPlaceHouseRoadBn', '', true);
+    setInputValue('#birthPlaceHouseRoadEn', '', true);
 
-    return true;
+    return { personNidMissing: Boolean(p.nid && !nidInputFound) };
   }
 
   // 3. Step 3: Parents' Info (#signup-step-3)
@@ -339,23 +577,38 @@
     // Father
     if (f.nameBn) setInputValue('#fatherNameBn, [name*="father.personNameBn"], #fatherFirstNameBn', toCleanBanglaName(f.nameBn));
     if (f.nameEn) setInputValue('#fatherNameEn, [name*="father.personNameEn"], #fatherFirstNameEn', f.nameEn);
-    if (f.nid) setInputValue('#fatherNid, [name*="fatherNid"]', f.nid);
     if (f.brn) setInputValue('#fatherBrn, [name*="father.ubrn"]', f.brn);
-    selectOption('#fatherNationality, [name*="father.personNationality"]', '1');
+    setBangladeshNationality('#fatherNationality, [name*="father.personNationality"]');
 
     // Mother
     if (m.nameBn) setInputValue('#motherNameBn, [name*="mother.personNameBn"], #motherFirstNameBn', toCleanBanglaName(m.nameBn));
     if (m.nameEn) setInputValue('#motherNameEn, [name*="mother.personNameEn"], #motherFirstNameEn', m.nameEn);
-    if (m.nid) setInputValue('#motherNid, [name*="motherNid"]', m.nid);
     if (m.brn) setInputValue('#motherBrn, [name*="mother.ubrn"]', m.brn);
-    selectOption('#motherNationality, [name*="mother.personNationality"]', '1');
+    setBangladeshNationality('#motherNationality, [name*="mother.personNationality"]');
 
     return true;
+  }
+
+  function setBangladeshNationality(selector) {
+    const select = document.querySelector(selector);
+    if (!select || !select.options) return false;
+    const normalized = (value) => String(value || '').replace(/[^\u0980-\u09FFa-zA-Z]/g, '').toLowerCase();
+    const matches = Array.from(select.options).filter((option) => {
+      if (!option.value || option.value === '-1') return false;
+      const text = normalized(option.text);
+      return ['bangladesh', 'bangladeshi', 'বাংলাদেশ', 'বাংলাদেশি', 'বাংলাদেশী', 'বাংলাদেশbangladesh', 'bangladeshবাংলাদেশ', 'bangladeshবাংলাদেশি', 'bangladeshবাংলাদেশী'].includes(text);
+    });
+    if (matches.length !== 1) return false;
+    const selected = selectOption(select, matches[0].value);
+    if (selected) highlightElement(select);
+    return selected;
   }
 
   // 4. Step 4: Permanent & Present Address (#signup-step-4)
   async function fillAddressStep4(data) {
     const addr = data.address || {};
+    const villageBn = normalizeRepeatedAreaName(addr.villageBn || '');
+    const villageEn = normalizeRepeatedAreaName(addr.villageEn || '');
 
     // Check "Copy Birth Place to Permanent Address" checkbox if present
     const copyBirthPlaceToPerm = document.querySelector('#copyBirthPlaceToPermAddr, input[name="copyBirthPlaceToPermAddr"]');
@@ -378,10 +631,10 @@
 
       setInputValue('#permAddrPostOfc', poBn);
       setInputValue('#permAddrPostOfcEn', poEn);
-      setInputValue('#permAddrVilAreaTownBn', addr.villageBn || '');
-      setInputValue('#permAddrVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
-      setInputValue('#permAddrHouseRoadBn', '');
-      setInputValue('#permAddrHouseRoadEn', '');
+      setInputValue('#permAddrVilAreaTownBn', villageBn);
+      setInputValue('#permAddrVilAreaTownEn', toCleanEnglishText(villageEn).toUpperCase());
+      setInputValue('#permAddrHouseRoadBn', '', true);
+      setInputValue('#permAddrHouseRoadEn', '', true);
     }
 
     // Check "Copy Permanent Address to Present Address" checkbox
@@ -396,21 +649,67 @@
       }
       setInputValue('#prsntAddrPostOfc', addr.postOfcBn || '');
       setInputValue('#prsntAddrPostOfcEn', toCleanEnglishText(addr.postOfcEn || '').toUpperCase());
-      setInputValue('#prsntAddrVilAreaTownBn', addr.villageBn || '');
-      setInputValue('#prsntAddrVilAreaTownEn', toCleanEnglishText(addr.villageEn || '').toUpperCase());
-      setInputValue('#prsntAddrHouseRoadBn', '');
-      setInputValue('#prsntAddrHouseRoadEn', '');
+      setInputValue('#prsntAddrVilAreaTownBn', villageBn);
+      setInputValue('#prsntAddrVilAreaTownEn', toCleanEnglishText(villageEn).toUpperCase());
+      setInputValue('#prsntAddrHouseRoadBn', '', true);
+      setInputValue('#prsntAddrHouseRoadEn', '', true);
     }
 
+    return true;
+  }
+
+  function findDeclarationCheckbox() {
+    const scope = document.querySelector('#signup-step-5') || document;
+    const labels = Array.from(scope.querySelectorAll('label'));
+
+    for (const label of labels) {
+      if (!globalThis.BDRISFormDefaults?.isDeclarationText(label.textContent)) continue;
+
+      const associated = label.control ||
+        (label.htmlFor ? document.getElementById(label.htmlFor) : null) ||
+        label.querySelector('input[type="checkbox"]');
+      if (associated?.type === 'checkbox') return associated;
+
+      const container = label.closest('.form-check, .checkbox, .form-group, div');
+      const nested = container?.querySelector('input[type="checkbox"]');
+      if (nested) return nested;
+    }
+
+    // Some BDRIS layouts render the declaration text beside the checkbox rather
+    // than inside its label. Require the actual declaration text in an ancestor.
+    for (const checkbox of Array.from(scope.querySelectorAll('input[type="checkbox"]'))) {
+      let parent = checkbox.parentElement;
+      for (let depth = 0; depth < 4 && parent && parent !== scope; depth++, parent = parent.parentElement) {
+        if (globalThis.BDRISFormDefaults?.isDeclarationText(parent.textContent)) return checkbox;
+      }
+    }
+    return null;
+  }
+
+  function checkApplicantDeclaration() {
+    const checkbox = findDeclarationCheckbox();
+    if (!checkbox) {
+      console.warn('[BDRIS AI Co-Pilot] BDRIS declaration checkbox not found; no unrelated checkbox was changed.');
+      return false;
+    }
+
+    // Set the state directly so rerunning autofill never toggles it back off.
+    if (!checkbox.checked) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event('input', { bubbles: true }));
+      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    highlightElement(checkbox);
     return true;
   }
 
   // 5. Step 5: Applicant & Contact (#signup-step-5)
   async function fillContactStep5(data) {
     const app = data.applicant || {};
+    const relation = globalThis.BDRISFormDefaults?.resolveApplicantRelation(data) || app.relation || '';
 
-    if (app.relation) {
-      const rel = app.relation.toUpperCase();
+    if (relation) {
+      const rel = relation.toUpperCase();
       let targetRadio = null;
       if (rel.includes('SELF') || rel.includes('নিজ')) targetRadio = document.querySelector('#self');
       else if (rel.includes('FATHER') || rel.includes('পিতা')) targetRadio = document.querySelector('#father');
@@ -418,22 +717,22 @@
       else targetRadio = document.querySelector('#others');
 
       if (targetRadio) {
-        targetRadio.click();
+        if (!targetRadio.checked) targetRadio.click();
+        targetRadio.checked = true;
+        targetRadio.dispatchEvent(new Event('input', { bubbles: true }));
         targetRadio.dispatchEvent(new Event('change', { bubbles: true }));
         highlightElement(targetRadio);
+      } else {
+        console.warn('[BDRIS AI Co-Pilot] Applicant relation option was not found:', relation);
       }
-    }
-
-    const declaration = document.querySelector('#declaration, input[name="declaration"]');
-    if (declaration && !declaration.checked) {
-      declaration.click();
-      declaration.dispatchEvent(new Event('change', { bubbles: true }));
-      highlightElement(declaration);
     }
 
     if (app.phone) {
       setInputValue('#applicantPhone, #mobile, input[name*="mobile"], input[name*="Phone"]', app.phone);
     }
+
+    // Match only the actual legal declaration text; never tick an unrelated checkbox.
+    checkApplicantDeclaration();
 
     // Automatically attach uploaded document photos if present on Step 5
     if (Array.isArray(data.files) && data.files.length > 0) {
@@ -581,6 +880,7 @@
     // Determine Division from District if division is empty or partial
     let divName = addr.division ? addr.division.trim() : '';
     let distName = addr.district ? addr.district.trim() : '';
+    const isRangpurDistrict = /রংপুর|rangpur/i.test(distName);
 
     if (distName) {
       const cleanDist = distName.replace(/জেলা/g, '').trim();
@@ -642,9 +942,11 @@
     if (
       fullAddrContext.includes('সিটি কর্পোরেশন') ||
       fullAddrContext.includes('city corp') ||
-      fullAddrContext.includes('নীলকণ্ঠ') ||
-      fullAddrContext.includes('ধাপ') ||
-      fullAddrContext.includes('dhap')
+      (isRangpurDistrict && (
+        fullAddrContext.includes('নীলকণ্ঠ') ||
+        fullAddrContext.includes('ধাপ') ||
+        fullAddrContext.includes('dhap')
+      ))
     ) {
       const baseDist = distName.replace(/জেলা|district/gi, '').trim();
       upazilaQuery = `${baseDist} সিটি কর্পোরেশন`.trim();
@@ -682,10 +984,10 @@
 
     // 7. Ward (Handles Ward 1-33 in City Corp, or Ward 1-9 in Union)
     let wardQuery = addr.ward || '';
-    if (!wardQuery && fullAddrContext.includes('নীলকণ্ঠ')) {
+    if (!wardQuery && isRangpurDistrict && fullAddrContext.includes('নীলকণ্ঠ')) {
       wardQuery = '19'; // Neelkantha in Rangpur City Corp is Ward 19
     }
-    if (!wardQuery && (fullAddrContext.includes('ধাপ') || fullAddrContext.toLowerCase().includes('dhap'))) {
+    if (!wardQuery && isRangpurDistrict && (fullAddrContext.includes('ধাপ') || fullAddrContext.includes('dhap'))) {
       wardQuery = '16'; // Dhap area in Rangpur City Corp is Ward 16
     }
     if (wardQuery) {
@@ -719,34 +1021,17 @@
     }
   }
 
-  // Trigger change event in page context where BDRIS's window.jQuery lives
+  // Trigger the native input/change events used by the BDRIS form
   function triggerPageChange(elementId, value) {
-    if (!elementId) return;
-    try {
-      const script = document.createElement('script');
-      script.textContent = `
-        (function() {
-          var el = document.getElementById('${elementId}') || document.querySelector('[name="${elementId}"]');
-          if (el) {
-            if ('${value}') el.value = '${value}';
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-            if (window.jQuery) {
-              try {
-                window.jQuery(el).trigger('change');
-                if (window.jQuery.fn && window.jQuery.fn.datepicker && ('${elementId}'.includes('Date') || '${elementId}'.includes('dob') || '${elementId}'.includes('Dob'))) {
-                  window.jQuery(el).datepicker('update', '${value}');
-                }
-              } catch(e){}
-            }
-          }
-        })();
-      `;
-      (document.head || document.documentElement).appendChild(script);
-      script.remove();
-    } catch (e) {
-      console.log('triggerPageChange log:', e);
-    }
+    if (!elementId) return false;
+    const el = document.getElementById(elementId)
+      || document.querySelector(`[name="${String(elementId).replace(/["\\\\]/g, '')}"]`);
+    if (!el) return false;
+
+    if (value !== undefined && value !== null) el.value = String(value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
   }
 
   // DOM Helpers
@@ -759,32 +1044,12 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
 
-    try {
-      const script = document.createElement('script');
-      script.textContent = `
-        (function() {
-          var sel = '${selector}';
-          var el = document.querySelector(sel);
-          if (el && window.jQuery) {
-            try {
-              if (window.jQuery.fn && window.jQuery.fn.datepicker) {
-                window.jQuery(el).datepicker('setDate', '${formattedDob}');
-                window.jQuery(el).datepicker('update', '${formattedDob}');
-              }
-              window.jQuery(el).trigger('change');
-            } catch(e){}
-          }
-        })();
-      `;
-      (document.head || document.documentElement).appendChild(script);
-      script.remove();
-    } catch (e) {}
-
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
     highlightElement(el);
   }
 
-  function setInputValue(selectorOrEl, value) {
-    if (!value) return;
+  function setInputValue(selectorOrEl, value, clearWhenEmpty = false) {
+    if (value === undefined || value === null || (value === '' && !clearWhenEmpty)) return;
     const el = typeof selectorOrEl === 'string' ? document.querySelector(selectorOrEl) : selectorOrEl;
     if (!el) return;
 
@@ -795,6 +1060,35 @@
     el.dispatchEvent(new Event('blur', { bubbles: true }));
 
     highlightElement(el);
+  }
+
+  function selectSecondChildOption(selectorOrEl) {
+    const el = typeof selectorOrEl === 'string' ? document.querySelector(selectorOrEl) : selectorOrEl;
+    if (!el || !el.options) return false;
+
+    const normalize = (value) => String(value || '')
+      .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+      .toLowerCase()
+      .replace(/[^0-9a-z\u0980-\u09FF]/g, '');
+
+    const matches = [];
+    for (let i = 0; i < el.options.length; i++) {
+      const option = el.options[i];
+      if (!option.value || option.value === '-1' || option.disabled) continue;
+      const value = normalize(option.value);
+      const label = normalize(option.text);
+      const exactSecond = value === '2' || label === '2' || label === '2nd' || label === 'second';
+      const ordinalSecond = ['2য়', '2য়', '2তম', '2নং', '2নম্বর', 'দ্বিতীয়', 'দ্বিতীয়'].some((token) => label.includes(token));
+      if (exactSecond || ordinalSecond) matches.push(i);
+    }
+
+    if (matches.length !== 1) return false;
+    el.selectedIndex = matches[0];
+    el.value = el.options[matches[0]].value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    highlightElement(el);
+    return true;
   }
 
   function selectOption(selectorOrEl, value) {
@@ -840,20 +1134,25 @@
       }
     }
 
-    // 2. Substring match (skipping empty / placeholder options)
+    // 2. Use a partial match only when exactly one option qualifies.
+    // Ambiguous geographic names must remain unset for manual review.
+    const partialMatches = [];
     for (let i = 0; i < el.options.length; i++) {
       if (el.options[i].value === '' || el.options[i].value === '-1') continue;
       const optText = el.options[i].text.replace(/[^\u0980-\u09FFa-zA-Z0-9]/g, '').toLowerCase();
       if (optText && (optText.includes(cleanQuery) || cleanQuery.includes(optText))) {
-        el.selectedIndex = i;
-        el.value = el.options[i].value;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        highlightElement(el);
-        return true;
+        partialMatches.push(i);
       }
     }
-    return false;
+    if (partialMatches.length !== 1) return false;
+
+    const matchIndex = partialMatches[0];
+    el.selectedIndex = matchIndex;
+    el.value = el.options[matchIndex].value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    highlightElement(el);
+    return true;
   }
 
   // Stricter version for ward numbers: pure-numeric queries only do exact match, no substring
@@ -900,20 +1199,24 @@
       return false;
     }
 
-    // 3. Non-numeric: substring match as fallback
+    // 3. Non-numeric: use a partial match only when it is unique.
+    const partialMatches = [];
     for (let i = 0; i < el.options.length; i++) {
       if (el.options[i].value === '' || el.options[i].value === '-1') continue;
       const optText = el.options[i].text.replace(/[^\u0980-\u09FFa-zA-Z0-9]/g, '').toLowerCase();
       if (optText && (optText.includes(cleanQuery) || cleanQuery.includes(optText))) {
-        el.selectedIndex = i;
-        el.value = el.options[i].value;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        highlightElement(el);
-        return true;
+        partialMatches.push(i);
       }
     }
-    return false;
+    if (partialMatches.length !== 1) return false;
+
+    const matchIndex = partialMatches[0];
+    el.selectedIndex = matchIndex;
+    el.value = el.options[matchIndex].value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    highlightElement(el);
+    return true;
   }
 
   function waitForOptionsPopulated(selector, timeoutMs = 4500) {

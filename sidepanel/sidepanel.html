@@ -41,9 +41,17 @@
       <!-- Model Select -->
       <div class="form-group-inline">
         <label for="inlineModelSelect">AI মডেল:</label>
-        <select id="inlineModelSelect" class="input-sm" disabled style="background: #eef2f6; color: #1e293b; font-weight: 600;">
-          <option value="gemini-3.5-flash-lite" selected>Auto Failover (Gemini 3.5 Flash Lite / Gemini 4)</option>
+        <select id="inlineModelSelect" class="input-sm">
+          <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (recommended)</option>
+          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (lower cost)</option>
         </select>
+      </div>
+      <div class="form-group-inline">
+        <label style="display:flex;align-items:flex-start;gap:8px;">
+          <input type="checkbox" id="rememberRecentProfiles" style="margin-top:3px;">
+          <span>এই ডিভাইসে সাম্প্রতিক আবেদন সংরক্ষণ করুন</span>
+        </label>
+        <small style="display:block;color:#64748b;">ডিফল্টভাবে বন্ধ। NID, BRN, নাম ও ঠিকানার মতো ব্যক্তিগত তথ্য local history-তে থাকতে পারে।</small>
       </div>
 
       <!-- Quick Location Preset -->
@@ -164,13 +172,13 @@
 
       <!-- Quick Role Switcher for Uploaded NID -->
       <div id="nidRoleSwitcher" class="nid-role-switcher">
-        <span class="switcher-hint">💡 আপলোডকৃত NID টি কার? (যাচাই করুন)</span>
+        <span class="switcher-hint">💡 NID কার, চাইলে নির্বাচন করুন (ঐচ্ছিক — না বাছলেও চলে)</span>
         <div class="switcher-buttons">
           <button type="button" id="roleApplicantBtn" class="btn-role-tab" title="আবেদনকারী যদি নিজের জন্ম নিবন্ধনের জন্য নিজের NID দেন">
             👤 আবেদনকারীর নিজের NID (বড়দের আবেদন)
           </button>
-          <button type="button" id="roleChildBtn" class="btn-role-tab active" title="সন্তানের জন্ম নিবন্ধনের জন্য যদি পিতার NID দেন">
-            👶 পিতার NID (সন্তানের নতুন আবেদন)
+          <button type="button" id="roleChildBtn" class="btn-role-tab" title="শিশুর নথি দিয়ে সন্তানের নতুন আবেদন">
+            👶 শিশুর নতুন আবেদন
           </button>
         </div>
       </div>
@@ -210,6 +218,7 @@
             <div class="field-col">
               <label>লিঙ্গ (Gender):</label>
               <select id="personGender" class="input-sm">
+                <option value="" selected>নথিতে উল্লেখ নেই</option>
                 <option value="MALE">পুরুষ (Male)</option>
                 <option value="FEMALE">মহিলা (Female)</option>
                 <option value="THIRD_GENDER">তৃতীয় লিঙ্গ (Other)</option>
@@ -218,6 +227,7 @@
             <div class="field-col" id="birthOrderCol">
               <label>সন্তানের ক্রম (Order):</label>
               <select id="personBirthOrder" class="input-sm">
+                <option value="" selected>উল্লেখ নেই</option>
                 <option value="1">১</option>
                 <option value="2">২</option>
                 <option value="3">৩</option>
@@ -226,16 +236,23 @@
               </select>
             </div>
           </div>
+          <div class="field-row">
+            <div class="field-col">
+              <label>নিবন্ধনাধীন ব্যক্তির NID No:</label>
+              <input type="text" id="personNid" class="input-sm" inputmode="numeric" autocomplete="off" placeholder="১০/১৩/১৭ ডিজিট">
+              <small id="personNidHint">এই NID নম্বর BDRIS-এর নিবন্ধনাধীন ব্যক্তি অংশে অটো বসবে।</small>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Parents Details -->
-      <div class="accordion-item open" id="parentsAccordion">
+      <div class="accordion-item" id="parentsAccordion">
         <div class="accordion-header">
-          <span class="acc-title">👨‍👩‍👧 পিতা ও মাতার তথ্য (Parents)</span>
+          <span class="acc-title">👨‍👩‍👧 পিতা ও মাতার তথ্য (ঐচ্ছিক)</span>
           <span class="acc-toggle">▼</span>
         </div>
-        <div class="accordion-body">
+        <div class="accordion-body" style="display: none;">
           <!-- Father -->
           <div class="sub-block-title">পিতার তথ্য (Father)</div>
           <div class="field-row">
@@ -246,13 +263,10 @@
             <div class="field-col">
               <label>Father's Name (English):</label>
               <input type="text" id="fatherNameEn" class="input-sm uppercase" placeholder="FATHER ENGLISH NAME">
+              <small>বাংলা নাম থেকে ইংরেজি বানান তৈরি হলে মূল নথির সঙ্গে মিলিয়ে নিন।</small>
             </div>
           </div>
           <div class="field-row">
-            <div class="field-col">
-              <label>পিতার NID নম্বর:</label>
-              <input type="text" id="fatherNid" class="input-sm" placeholder="10/13/17 ডিজিট">
-            </div>
             <div class="field-col">
               <label>পিতার জন্ম নিবন্ধন নম্বর (BRN):</label>
               <input type="text" id="fatherBrn" class="input-sm" placeholder="১৭ ডিজিট (যদি থাকে)">
@@ -269,13 +283,10 @@
             <div class="field-col">
               <label>Mother's Name (English):</label>
               <input type="text" id="motherNameEn" class="input-sm uppercase" placeholder="MOTHER ENGLISH NAME">
+              <small>বাংলা নাম থেকে ইংরেজি বানান তৈরি হলে মূল নথির সঙ্গে মিলিয়ে নিন।</small>
             </div>
           </div>
           <div class="field-row">
-            <div class="field-col">
-              <label>মাতার NID নম্বর:</label>
-              <input type="text" id="motherNid" class="input-sm" placeholder="10/13/17 ডিজিট">
-            </div>
             <div class="field-col">
               <label>মাতার জন্ম নিবন্ধন নম্বর (BRN):</label>
               <input type="text" id="motherBrn" class="input-sm" placeholder="১৭ ডিজিট (যদি থাকে)">
@@ -347,7 +358,7 @@
       <!-- Applicant / OTP Contact -->
       <div class="accordion-item" id="contactAccordion">
         <div class="accordion-header">
-          <span class="acc-title">📱 আবেদনকারী ও মোবাইল নম্বর (OTP)</span>
+          <span class="acc-title">📱 আবেদনকারী ও মোবাইল নম্বর (ঐচ্ছিক)</span>
           <span class="acc-toggle">▶</span>
         </div>
         <div class="accordion-body" style="display: none;">
@@ -355,6 +366,7 @@
             <div class="field-col">
               <label>সম্পর্ক (Relation):</label>
               <select id="applicantRelation" class="input-sm">
+                <option value="" selected>উল্লেখ নেই / প্রয়োজন হলে পরে দিন</option>
                 <option value="FATHER">পিতা (Father)</option>
                 <option value="MOTHER">মাতা (Mother)</option>
                 <option value="SELF">নিজ (Self)</option>
@@ -387,6 +399,13 @@
           <span class="btn-icon">⚡</span>
           <span class="btn-text">BDRIS ফর্মে অটোফিল করুন (Autofill Active Step)</span>
         </button>
+
+        <div class="guided-autofill-controls">
+          <button id="guidedAutofillBtn" class="btn btn-secondary btn-sm" type="button">⚡ Guided Autofill চালু করুন</button>
+          <button id="stopGuidedAutofillBtn" class="btn btn-secondary btn-sm" type="button">বন্ধ করুন</button>
+          <div id="guidedAutofillStatus" class="ai-status-text" aria-live="polite"></div>
+          <small>একবার চালু করলে প্রতিটি পরবর্তী ধাপ নিজে থেকে পূরণ হবে। ধাপ এগোনো, CAPTCHA, OTP ও চূড়ান্ত সাবমিট আপনার নিয়ন্ত্রণে থাকবে।</small>
+        </div>
 
         <div class="step-buttons-grid">
           <button id="fillPersonBtn" class="btn-sub-step" title="ব্যক্তির নাম, জন্ম তারিখ ও জন্মস্থান">
@@ -431,10 +450,53 @@
         <p><strong>'BDRIS ফর্মে অটোফিল করুন'</strong> বাটনে এক ক্লিকে ফর্ম পূরণ করুন!</p>
       </div>
     </div>
+
+    <!-- Persistent local memory: operator-approved rules and issue patterns -->
+    <section class="card memory-card" id="memoryCard">
+      <div class="section-header">
+        <h2>🧠 BDRIS Memory</h2>
+        <span class="badge-tag">শুধু এই ডিভাইসে</span>
+      </div>
+      <p class="feedback-hint">আপনার কাজের নিয়ম ও অনুমোদিত সংশোধন মনে রাখবে। আবেদনকারীর ব্যক্তিগত তথ্য এখানে সংরক্ষণ করা হয় না।</p>
+      <div id="memoryList" class="memory-list"></div>
+      <button type="button" id="rememberFeedbackBtn" class="btn btn-secondary btn-sm">নির্বাচিত সংশোধন মেমোরিতে রাখুন</button>
+      <p id="memoryStatus" class="feedback-status" aria-live="polite">Gemini পরেরবার প্রাসঙ্গিক নিয়মগুলো ব্যবহার করবে।</p>
+    </section>
+
+    <!-- Quick Feedback: exports a privacy-safe diagnostic report for sharing in ChatGPT -->
+    <section class="card feedback-card" id="feedbackCard">
+      <div class="section-header">
+        <h2>💬 Quick feedback</h2>
+        <span class="badge-tag">৩০ সেকেন্ড</span>
+      </div>
+      <p class="feedback-hint">যা কাজ করছে না বা যা উন্নত করতে চান—নিচে শুধু ট্যাপ করুন। একাধিক বেছে নিতে পারবেন; কিছু লিখতেই হবে না।</p>
+      <div class="feedback-options" id="feedbackOptions">
+        <button type="button" class="feedback-chip" data-feedback="Person NID not autofilled in Person to Register section" aria-pressed="false">Person NID বসেনি</button>
+        <button type="button" class="feedback-chip" data-feedback="Applicant NID not extracted" aria-pressed="false">NID পড়েনি</button>
+        <button type="button" class="feedback-chip" data-feedback="NID filled into wrong BDRIS section" aria-pressed="false">NID ভুল ঘরে বসেছে</button>
+        <button type="button" class="feedback-chip" data-feedback="Village or para name duplicated" aria-pressed="false">গ্রাম/পাড়া দুইবার</button>
+        <button type="button" class="feedback-chip" data-feedback="Birth order guessed or defaulted without evidence" aria-pressed="false">কততম সন্তান ভুল</button>
+        <button type="button" class="feedback-chip" data-feedback="Person English name missing" aria-pressed="false">ব্যক্তির English নাম নেই</button>
+        <button type="button" class="feedback-chip" data-feedback="Father English name missing" aria-pressed="false">বাবার English নাম নেই</button>
+        <button type="button" class="feedback-chip" data-feedback="Mother English name missing" aria-pressed="false">মায়ের English নাম নেই</button>
+        <button type="button" class="feedback-chip" data-feedback="Parent nationality not set to Bangladesh" aria-pressed="false">Nationality ভুল</button>
+        <button type="button" class="feedback-chip" data-feedback="Wrong information extracted" aria-pressed="false">ভুল তথ্য পড়েছে</button>
+        <button type="button" class="feedback-chip" data-feedback="Wrong BDRIS field autofilled" aria-pressed="false">ভুল ঘরে বসেছে</button>
+        <button type="button" class="feedback-chip" data-feedback="Autofill or guided autofill failed" aria-pressed="false">Autofill কাজ করছে না</button>
+        <button type="button" class="feedback-chip" data-feedback="BDRIS tab or page launch issue" aria-pressed="false">BDRIS পেজ সমস্যা</button>
+        <button type="button" class="feedback-chip" data-feedback="Workflow is too slow" aria-pressed="false">অনেক ধীর</button>
+        <button type="button" class="feedback-chip" data-feedback="Feature improvement suggestion" aria-pressed="false">নতুন উন্নতির প্রস্তাব</button>
+        <button type="button" class="feedback-chip" data-feedback="Other issue" aria-pressed="false">অন্য সমস্যা</button>
+      </div>
+      <textarea id="feedbackNote" class="feedback-note" rows="2" maxlength="300" placeholder="ঐচ্ছিক: এক লাইনে বলুন—না লিখলেও হবে।"></textarea>
+      <button type="button" id="downloadFeedbackBtn" class="btn btn-primary btn-sm">⬇ Feedback report ডাউনলোড</button>
+      <p id="feedbackStatus" class="feedback-status" aria-live="polite">রিপোর্টটি আপনার ডিভাইসেই তৈরি হবে; নিজে থেকে কোথাও পাঠানো হবে না। পরে ChatGPT-তে ফাইলটি attach করুন।</p>
+    </section>
   </div>
 
   <!-- Scripts -->
   <script src="image-compressor.js"></script>
+  <script src="memory-engine.js"></script>
   <script src="gemini-client.js"></script>
   <script src="sidepanel.js"></script>
 </body>

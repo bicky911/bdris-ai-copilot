@@ -39,13 +39,16 @@ document.addEventListener('DOMContentLoaded', () => {
     'geminiModel',
     'locationPreset',
     'autoCompressImages',
-    'uppercaseEnglishNames'
+    'uppercaseEnglishNames',
+    'rememberRecentProfiles'
   ], (res) => {
     if (res.geminiApiKey) apiKeyInput.value = res.geminiApiKey;
 
-    // Exclusively pinned to gemini-3.8-flash
-    chrome.storage.local.set({ geminiModel: 'gemini-3.8-flash' });
-    modelSelect.value = 'gemini-3.8-flash';
+    modelSelect.value = res.geminiModel === 'gemini-3.5-flash-lite'
+      ? 'gemini-3.5-flash-lite'
+      : 'gemini-3.8-flash';
+    const rememberRecentProfiles = document.getElementById('rememberRecentProfiles');
+    if (rememberRecentProfiles) rememberRecentProfiles.checked = res.rememberRecentProfiles === true;
 
     if (res.locationPreset) {
       const p = res.locationPreset;
@@ -92,7 +95,8 @@ document.addEventListener('DOMContentLoaded', () => {
       geminiModel,
       locationPreset,
       autoCompressImages: autoCompressImages.checked,
-      uppercaseEnglishNames: uppercaseEnglishNames.checked
+      uppercaseEnglishNames: uppercaseEnglishNames.checked,
+      rememberRecentProfiles: document.getElementById('rememberRecentProfiles')?.checked === true
     }, () => {
       saveStatus.textContent = '✓ সেটিংস সফলভাবে সংরক্ষিত হয়েছে!';
       saveStatus.style.color = '#006A4E';
