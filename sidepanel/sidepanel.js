@@ -746,8 +746,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           normalizeRepeatedAreaName(result.birthPlaceAddress?.villageBn || '') !== String(result.birthPlaceAddress?.villageBn || '') ||
           normalizeRepeatedAreaName(result.birthPlaceAddress?.villageEn || '') !== String(result.birthPlaceAddress?.villageEn || '')
         ),
+        personEnglishFound: Boolean(result.person?.nameEn),
         fatherEnglishFound: Boolean(result.father?.nameEn),
         motherEnglishFound: Boolean(result.mother?.nameEn),
+        correctionNameRecoveryAttempted: Boolean(result.extractionDiagnostics?.correctionNameRecoveryAttempted),
+        correctionNameRecoveryFailed: Boolean(result.extractionDiagnostics?.correctionNameRecoveryFailed),
+        fallbackReason: (result.extractionDiagnostics?.modelRequests || []).find((item) => item.usedFallback)?.fallbackReason || '',
+        modelRequests: result.extractionDiagnostics?.modelRequests || [],
         criticalPassFailed: Boolean(result.extractionDiagnostics?.criticalPassFailed)
       });
 
@@ -900,19 +905,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (d.person?.dob) corrDob.value = d.person.dob;
       }
 
-      if (d.corrections && d.corrections.length > 0) {
-        renderCorrectionItems(d.corrections);
-      } else {
-        const defaultCorrections = [
-          { fieldKey: 'personFirstNameBn', fieldLabel: 'নামের প্রথম অংশ বাংলায়', newValue: personFirstNameBn.value, reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' },
-          { fieldKey: 'personLastNameBn', fieldLabel: 'নামের শেষ অংশ বাংলায়', newValue: personLastNameBn.value, reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' },
-          { fieldKey: 'personFirstNameEn', fieldLabel: 'First Name in English', newValue: personFirstNameEn.value, reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' },
-          { fieldKey: 'personLastNameEn', fieldLabel: 'Last Name in English', newValue: personLastNameEn.value, reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' }
-        ].filter(item => item.newValue);
-        if (defaultCorrections.length > 0) {
-          renderCorrectionItems(defaultCorrections);
-        }
+      const splitName = (value) => String(value || '').trim().split(/\\s+/).filter(Boolean);
+      const candidates = [];
+      const addNameCandidates = (prefix, nameBn, nameEn, labels) => {
+        const bn = splitName(nameBn);
+        const en = splitName(nameEn);
+        if (bn.length) candidates.push({ fieldKey: `${prefix}FirstNameBn`, fieldLabel: labels.bnFirst, newValue: bn[0], reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' });
+        if (bn.length > 1) candidates.push({ fieldKey: `${prefix}LastNameBn`, fieldLabel: labels.bnLast, newValue: bn.slice(1).join(' '), reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' });
+        if (en.length) candidates.push({ fieldKey: `${prefix}FirstNameEn`, fieldLabel: labels.enFirst, newValue: en[0], reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' });
+        if (en.length > 1) candidates.push({ fieldKey: `${prefix}LastNameEn`, fieldLabel: labels.enLast, newValue: en.slice(1).join(' '), reason: 'ভুল লিপিবদ্ধ করা হইয়াছিল' });
+      };
+
+      addNameCandidates('person',
+        d.person?.nameBn || '',
+        d.person?.nameEn || '',
+        { bnFirst: 'নামের প্রথম অংশ বাংলায়', bnLast: 'নামের শেষ অংশ বাংলায়', enFirst: 'First Name in English', enLast: 'Last Name in English' });
+      addNameCandidates('father',
+        d.father?.nameBn || '',
+        d.father?.nameEn || '',
+        { bnFirst: 'পিতার প্রথম অংশ বাংলায়', bnLast: 'পিতার শেষ অংশ বাংলায়', enFirst: 'Father First Name in English', enLast: 'Father Last Name in English' });
+      addNameCandidates('mother',
+        d.mother?.nameBn || '',
+        d.mother?.nameEn || '',
+        { bnFirst: 'মাতার প্রথম অংশ বাংলায়', bnLast: 'মাতার শেষ অংশ বাংলায়', enFirst: 'Mother First Name in English', enLast: 'Mother Last Name in English' });
+
+      const mergedCorrections = new Map();
+      if (Array.isArray(d.corrections)) {
+        d.corrections.forEach((item) => {
+          if (item?.fieldKey) mergedCorrections.set(item.fieldKey, item);
+        });
       }
+      candidates.forEach((item) => {
+        if (item.newValue && !mergedCorrections.has(item.fieldKey)) {
+          mergedCorrections.set(item.fieldKey, item);
+        }
+      });
+      renderCorrectionItems(Array.from(mergedCorrections.values()));
     }
 
     saveRecentProfile(d);
