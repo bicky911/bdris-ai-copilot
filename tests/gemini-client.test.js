@@ -73,6 +73,113 @@ test('sends API key in header, preserves image MIME, and falls back after quota 
   }
 });
 
+test('fallback diagnostics record a safe HTTP reason code', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return {
+        ok: false,
+        status: 429,
+        text: async () => JSON.stringify({ error: { message: 'quota exceeded' } })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+        mode: 'new', person: { nameBn: 'পরীক্ষা', nid: '1234567890' },
+        father: { nameBn: 'পিতা', nameEn: 'FATHER' },
+        mother: { nameBn: 'মাতা', nameEn: 'MOTHER' }, applicant: {}
+      }) }] } }] })
+    };
+  };
+  try {
+    const client = new GeminiClient('test-secret');
+    const result = await client.extractDocuments([{ base64: 'aGVsbG8=', mimeType: 'image/jpeg' }]);
+    assert.equal(calls, 2);
+    assert.equal(result.extractionDiagnostics.modelRequests[0].usedFallback, true);
+    assert.equal(result.extractionDiagnostics.modelRequests[0].fallbackReason, 'HTTP_429');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('correction mode retries missing person and parent English names using the source images', async () => {
+  const originalFetch = global.fetch;
+  const calls = [];
+  const response = (value) => ({
+    ok: true,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] })
+  });
+  global.fetch = async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (calls.length === 1) {
+      return response({
+        mode: 'correction',
+        search: { brn17: '12345678901234567', dob: '1990-01-01' },
+        person: { nameBn: 'সামিউল আলম', nameEn: '' },
+        father: { nameBn: 'মোঃ আব্দুল করিম', nameEn: '' },
+        mother: { nameBn: 'মোছাঃ রহিমা বেগম', nameEn: '' },
+        corrections: []
+      });
+    }
+    return response({
+      personNameEn: 'SHAMIUL ALAM',
+      personNameEnSource: 'printed',
+      fatherNameEn: 'MD ABDUL KARIM',
+      fatherNameEnSource: 'transliterated',
+      motherNameEn: 'MOSAMMAT RAHIMA BEGUM',
+      motherNameEnSource: 'transliterated'
+    });
+  };
+  try {
+    const client = new GeminiClient('test-secret');
+    const result = await client.extractDocuments([{
+      base64: 'data:image/jpeg;base64,aGVsbG8=', mimeType: 'image/jpeg'
+    }], 'correction');
+    assert.equal(calls.length, 2);
+    const focusedPayload = JSON.parse(calls[1].options.body);
+    assert.match(focusedPayload.contents[0].parts[0].text, /PERSON'S ENGLISH NAME/);
+    assert.equal(focusedPayload.contents[0].parts[1].inlineData.data, 'aGVsbG8=');
+    assert.equal(result.person.nameEn, 'SHAMIUL ALAM');
+    assert.equal(result.father.nameEn, 'MD ABDUL KARIM');
+    assert.equal(result.mother.nameEn, 'MOSAMMAT RAHIMA BEGUM');
+    assert.equal(result.extractionDiagnostics.correctionNameRecoveryAttempted, true);
+    assert.equal(result.extractionDiagnostics.personEnglishNameSource, 'printed');
+    assert.equal(result.extractionDiagnostics.fatherEnglishNameSource, 'transliterated');
+    assert.equal(result.extractionDiagnostics.motherEnglishNameSource, 'transliterated');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('correction mode does not spend a second request when all English names are already present', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return {
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+        mode: 'correction',
+        person: { nameBn: 'সামিউল আলম', nameEn: 'SHAMIUL ALAM' },
+        father: { nameBn: 'পিতা', nameEn: 'FATHER NAME' },
+        mother: { nameBn: 'মাতা', nameEn: 'MOTHER NAME' },
+        corrections: []
+      }) }] } }] })
+    };
+  };
+  try {
+    const client = new GeminiClient('test-secret');
+    const result = await client.extractDocuments([{ base64: 'aGVsbG8=', mimeType: 'image/jpeg' }], 'correction');
+    assert.equal(calls, 1);
+    assert.equal(result.extractionDiagnostics.correctionNameRecoveryAttempted, false);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('does not retry permanent API errors such as an invalid key', async () => {
   const originalFetch = global.fetch;
   let calls = 0;
