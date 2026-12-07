@@ -21,6 +21,13 @@ This is an **operator-assistance tool**, not an official BDRIS integration. Docu
 - Declaration checkbox: checks only the checkbox whose nearby label matches BDRIS's actual declaration text, and sets its state idempotently so repeated autofill does not untick it.
 - **Quick feedback**: tap one or more issue chips and download a JSON diagnostic report. No long explanation is required.
 
+## v1.5.3 correction-mode recovery
+
+- Correction extraction now performs a focused second image-reading pass when the person's or either parent's English name is missing.
+- Correction review candidates include the person's, father's and mother's available Bengali and English name parts, even when Gemini returns only a partial corrections array.
+- The quick-feedback panel includes a separate person-English-name issue.
+- Diagnostic reports record safe fallback reason codes (such as `HTTP_429`, `TIMEOUT`, or `NETWORK_ERROR`) without storing API response bodies, document data or form values.
+
 ## Human-controlled checkpoints
 
 The extension deliberately does not solve, read, or bypass CAPTCHA. The CAPTCHA input remains under the operator's control. SMS OTP, any parent/applicant fields demanded by BDRIS itself, the final declaration text must still be read and verified by the applicant before continuing; navigation to the next official step, OTP and final submission remain under the operator's control.
