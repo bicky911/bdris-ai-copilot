@@ -173,8 +173,8 @@ Return exactly:
 
   normalizeEnglishName(value) {
     return String(value || '')
-      .replace(/\\./g, ' ')
-      .replace(/\\s+/g, ' ')
+      .replace(/\./g, ' ')
+      .replace(/\s+/g, ' ')
       .trim()
       .toUpperCase();
   }
@@ -216,7 +216,7 @@ Do not invent a name when the person cannot be identified. Leave that field empt
     const parts = [{ text: this.buildCorrectionNamesPrompt(parsedResult) }];
     for (const image of imagesBase64) {
       const raw = image.base64 || image.dataUrl || (typeof image === 'string' ? image : '');
-      const data = String(raw || '').replace(/^data:image\\/[a-zA-Z+]+;base64,/, '');
+      const data = String(raw || '').replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
       if (!data) continue;
       parts.push({ inlineData: { mimeType: image.mimeType || 'image/jpeg', data } });
     }
