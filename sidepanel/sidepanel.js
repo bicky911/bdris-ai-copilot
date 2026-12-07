@@ -735,7 +735,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       recordDiagnosticEvent('extraction_completed', {
         requestedModel: settings.model || 'default',
         actualModel: client.modelName,
-        usedFallback: Boolean(settings.model && settings.model !== client.modelName),
+        usedFallback: (result.extractionDiagnostics?.modelRequests || []).some((item) => item.usedFallback) || Boolean(settings.model && settings.model !== client.modelName),
         personNidFound: Boolean(result.person?.nid || result.applicant?.nid),
         personNidLength: String(result.person?.nid || result.applicant?.nid || '').length,
         personNidReviewFieldPopulated: Boolean(personNid.value),
