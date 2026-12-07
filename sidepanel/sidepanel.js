@@ -905,7 +905,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (d.person?.dob) corrDob.value = d.person.dob;
       }
 
-      const splitName = (value) => String(value || '').trim().split(/\\s+/).filter(Boolean);
+      const splitName = (value) => String(value || '').trim().split(/\s+/).filter(Boolean);
       const candidates = [];
       const addNameCandidates = (prefix, nameBn, nameEn, labels) => {
         const bn = splitName(nameBn);
