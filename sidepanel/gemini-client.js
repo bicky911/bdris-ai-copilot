@@ -11,6 +11,7 @@ class GeminiClient {
   constructor(apiKey, modelName = GeminiClient.DEFAULT_MODEL) {
     this.apiKey = String(apiKey || '').trim();
     this.modelName = this.normalizeModelName(modelName);
+    this.requestDiagnostics = [];
   }
 
   normalizeModelName(model) {
@@ -23,10 +24,12 @@ class GeminiClient {
   }
 
   async requestGeminiPayload(payload, onStatus, statusLabel = 'এআই মডেল') {
+    const preferredModel = this.modelName;
     const models = [
-      this.modelName,
-      ...(this.modelName === GeminiClient.DEFAULT_MODEL ? [GeminiClient.FALLBACK_MODEL] : [GeminiClient.DEFAULT_MODEL])
+      preferredModel,
+      ...(preferredModel === GeminiClient.DEFAULT_MODEL ? [GeminiClient.FALLBACK_MODEL] : [GeminiClient.DEFAULT_MODEL])
     ];
+    const failureReasons = [];
     let lastError = null;
 
     for (const model of models) {
@@ -47,8 +50,15 @@ class GeminiClient {
         }
 
         if (response.ok) {
+          const data = await response.json();
           this.modelName = model;
-          return await response.json();
+          this.requestDiagnostics.push({
+            requestedModel: preferredModel,
+            actualModel: model,
+            usedFallback: model !== preferredModel,
+            fallbackReason: model !== preferredModel ? (failureReasons[0] || 'RETRY') : ''
+          });
+          return data;
         }
 
         const body = await response.text();
@@ -58,11 +68,21 @@ class GeminiClient {
           if (parsed.error?.message) message = parsed.error.message;
         } catch {}
         lastError = new Error(message);
+        failureReasons.push(`HTTP_${response.status}`);
         if (![404, 429, 500, 502, 503, 504].includes(response.status)) break;
       } catch (error) {
+        const reason = error.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR';
+        failureReasons.push(reason);
         lastError = error.name === 'AbortError' ? new Error(`Model ${model} timed out.`) : error;
       }
     }
+
+    this.requestDiagnostics.push({
+      requestedModel: preferredModel,
+      actualModel: '',
+      usedFallback: false,
+      fallbackReason: failureReasons[0] || 'REQUEST_FAILED'
+    });
     throw lastError || new Error('Gemini API কল সফল হয়নি। API Key ও ইন্টারনেট সংযোগ পরীক্ষা করুন।');
   }
 
@@ -151,6 +171,63 @@ Return exactly:
 }`;
   }
 
+  normalizeEnglishName(value) {
+    return String(value || '')
+      .replace(/\\./g, ' ')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .toUpperCase();
+  }
+
+  buildCorrectionNamesPrompt(parsedResult = {}) {
+    const personNameBn = parsedResult.person?.nameBn || '';
+    const fatherNameBn = parsedResult.father?.nameBn || '';
+    const motherNameBn = parsedResult.mother?.nameBn || '';
+    return `Focused visual verification for the English names in a Bangladesh BDRIS CORRECTION application. Inspect every uploaded image again. Return ONLY JSON.
+
+PERSON'S ENGLISH NAME:
+- Identify the person whose birth-registration record is being corrected, not the applicant/operator.
+- Read the exact English spelling beside labels such as "Name", "Name in English", "নাম (ইংরেজি)", or the English-name section of the certificate.
+- If the source contains only the Bengali name, transliterate the full Bengali name into uppercase Latin letters. Preserve all name parts and order; do not translate the meaning.
+- First-pass Bengali hint: "${personNameBn}". Do not use this hint as a substitute for checking the image.
+
+FATHER'S ENGLISH NAME:
+- Identify the father only from the father/পিতা relationship label or matching parent section.
+- Copy the printed English spelling exactly when present. If only the Bengali father name is shown, transliterate the full name into uppercase Latin letters, preserving every part and order.
+- First-pass Bengali hint: "${fatherNameBn}". Never copy the person's own name into this field.
+
+MOTHER'S ENGLISH NAME:
+- Identify the mother only from the mother/মাতা relationship label or matching parent section.
+- Copy the printed English spelling exactly when present. If only the Bengali mother name is shown, transliterate the full name into uppercase Latin letters, preserving every part and order.
+- First-pass Bengali hint: "${motherNameBn}". Never copy the person's or father's name into this field.
+
+Do not invent a name when the person cannot be identified. Leave that field empty. The first-pass hints are only clues; the images are authoritative. Return exactly:
+{
+  "personNameEn": "",
+  "personNameEnSource": "printed | transliterated | unavailable",
+  "fatherNameEn": "",
+  "fatherNameEnSource": "printed | transliterated | unavailable",
+  "motherNameEn": "",
+  "motherNameEnSource": "printed | transliterated | unavailable"
+}`;
+  }
+
+  async extractCorrectionNames(imagesBase64, parsedResult, onStatus) {
+    const parts = [{ text: this.buildCorrectionNamesPrompt(parsedResult) }];
+    for (const image of imagesBase64) {
+      const raw = image.base64 || image.dataUrl || (typeof image === 'string' ? image : '');
+      const data = String(raw || '').replace(/^data:image\\/[a-zA-Z+]+;base64,/, '');
+      if (!data) continue;
+      parts.push({ inlineData: { mimeType: image.mimeType || 'image/jpeg', data } });
+    }
+    if (parts.length === 1) return {};
+    const response = await this.requestGeminiPayload({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+    }, onStatus, 'সংশোধনের ইংরেজি নাম পুনরায় যাচাই');
+    return this.parseJsonResponse(response);
+  }
+
   async extractDocuments(imagesBase64, mode = 'new', locationPreset = null, onStatus = null, memoryContext = '') {
     if (!this.apiKey) {
       throw new Error('Gemini API Key সেট করা নেই! অনুগ্রহ করে সেটিংস থেকে আপনার API Key দিন।');
@@ -160,6 +237,7 @@ Return exactly:
       throw new Error('কোনো ডকুমেন্ট পাওয়া যায়নি। অনুগ্রহ করে NID বা টিকা কার্ড আপলোড করুন।');
     }
 
+    this.requestDiagnostics = [];
     const basePromptText = this.buildPrompt(mode, locationPreset);
     const promptText = memoryContext
       ? `${basePromptText}\n\n${String(memoryContext).slice(0, 5000)}`
@@ -260,6 +338,52 @@ Return exactly:
       };
     }
 
+    if (mode === 'correction' && parsedResult && typeof parsedResult === 'object') {
+      parsedResult.person = parsedResult.person && typeof parsedResult.person === 'object' ? parsedResult.person : {};
+      parsedResult.father = parsedResult.father && typeof parsedResult.father === 'object' ? parsedResult.father : {};
+      parsedResult.mother = parsedResult.mother && typeof parsedResult.mother === 'object' ? parsedResult.mother : {};
+
+      const missingEnglishNames = !parsedResult.person.nameEn || !parsedResult.father.nameEn || !parsedResult.mother.nameEn;
+      let correctionNameRecoveryFailed = false;
+      if (missingEnglishNames) {
+        try {
+          if (onStatus) onStatus('ব্যক্তি ও বাবা-মায়ের ইংরেজি নাম দ্বিতীয়বার যাচাই করা হচ্ছে...');
+          const focused = await this.extractCorrectionNames(imagesBase64, parsedResult, onStatus);
+          if (!parsedResult.person.nameEn && focused.personNameEn) parsedResult.person.nameEn = this.normalizeEnglishName(focused.personNameEn);
+          if (!parsedResult.father.nameEn && focused.fatherNameEn) parsedResult.father.nameEn = this.normalizeEnglishName(focused.fatherNameEn);
+          if (!parsedResult.mother.nameEn && focused.motherNameEn) parsedResult.mother.nameEn = this.normalizeEnglishName(focused.motherNameEn);
+          parsedResult.extractionDiagnostics = {
+            ...(parsedResult.extractionDiagnostics || {}),
+            correctionNameRecoveryAttempted: true,
+            correctionNameRecoveryFailed: false,
+            personEnglishNameSource: focused.personNameEnSource || '',
+            fatherEnglishNameSource: focused.fatherNameEnSource || '',
+            motherEnglishNameSource: focused.motherNameEnSource || ''
+          };
+        } catch (error) {
+          correctionNameRecoveryFailed = true;
+          parsedResult.extractionDiagnostics = {
+            ...(parsedResult.extractionDiagnostics || {}),
+            correctionNameRecoveryAttempted: true,
+            correctionNameRecoveryFailed: true,
+            correctionNameRecoveryError: error.name === 'AbortError' ? 'TIMEOUT' : 'REQUEST_FAILED'
+          };
+        }
+      } else {
+        parsedResult.extractionDiagnostics = {
+          ...(parsedResult.extractionDiagnostics || {}),
+          correctionNameRecoveryAttempted: false,
+          correctionNameRecoveryFailed: false
+        };
+      }
+      parsedResult.extractionDiagnostics = {
+        ...(parsedResult.extractionDiagnostics || {}),
+        personEnglishFound: Boolean(parsedResult.person.nameEn),
+        fatherEnglishFound: Boolean(parsedResult.father.nameEn),
+        motherEnglishFound: Boolean(parsedResult.mother.nameEn)
+      };
+    }
+
     // Remove repeated village/area phrases before they reach the review UI.
     if (parsedResult && typeof parsedResult === 'object') {
       for (const key of ['birthPlaceAddress', 'permanentAddress', 'presentAddress']) {
@@ -272,6 +396,13 @@ Return exactly:
     // Apply location preset if some address fields are empty
     if (locationPreset && parsedResult) {
       this.applyLocationPreset(parsedResult, locationPreset);
+    }
+
+    if (parsedResult && typeof parsedResult === 'object') {
+      parsedResult.extractionDiagnostics = {
+        ...(parsedResult.extractionDiagnostics || {}),
+        modelRequests: this.requestDiagnostics.slice(-5)
+      };
     }
 
     return parsedResult;
@@ -326,10 +457,12 @@ CRITICAL BANGLADESH CORRECTION EXTRACTION RULES:
 2. Person Details:
    - "person.nameBn": Bengali name (e.g. "সামিউল আলম").
    - "person.nameEn": English name in ALL-CAPS (e.g. "SHAMIUL ALAM").
+   - If English is printed, copy the exact spelling. If only Bengali is printed, transliterate the full name into uppercase Latin letters; do not translate or omit words.
    - "person.dob": Date of Birth in YYYY-MM-DD.
    - "person.gender": "male", "female", or "" if explicitly absent. Never infer gender from a face, name, or honorific.
 3. Optional Parent Details:
    - Father and mother details are OPTIONAL. Do not require separate parent documents.
+   - For each parent, copy the printed English spelling when visible; if only Bengali is visible, transliterate the full name into uppercase Latin letters. Never copy the registrant's name into a parent field.
    - Extract parent names or identifiers only when clearly visible on the documents the operator already supplied.
    - If a value is absent or unreadable, return an empty string. Never invent, infer, or use one person's name as another person's name.
 4. Office Location:
